@@ -109,6 +109,17 @@ function New-VideoSegment([string]$source, [double]$seconds, [string]$out, [stri
     if ($LASTEXITCODE -ne 0) { throw "片段编码失败：$source" }
 }
 
+function New-TitleSegment([string]$source, [double]$seconds, [string]$out, [string]$ffmpeg, [int]$fps) {
+    $dur = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.###}', $seconds)
+    $frames = [int][math]::Round($seconds * $fps)
+    $zoomMax = 1.06
+    $rate = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.####}', (($zoomMax - 1) / $frames))
+    $fadeOut = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.###}', ($seconds - 0.4))
+    $vf = "scale=1350:2400:force_original_aspect_ratio=increase,crop=1350:2400,zoompan=z='min(zoom+$rate,$zoomMax)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=1080x1920:fps=$fps,fade=t=in:st=0:d=0.4,fade=t=out:st=$fadeOut:d=0.4,format=yuv420p"
+    & $ffmpeg -y -hide_banner -loglevel error -i $source -vf $vf -t $dur -frames:v $frames -r "$fps" -an -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -movflags '+faststart' $out
+    if ($LASTEXITCODE -ne 0) { throw "片头编码失败：$source" }
+}
+
 function Find-ShotClip([string]$dir, [int]$no) {
     $exts = @('.mp4', '.mov', '.m4v', '.mkv', '.webm')
     $names = @(('SN-{0:D2}' -f $no), ('shot-{0:D2}' -f $no), ('{0:D2}' -f $no), ([string]$no))
@@ -301,7 +312,7 @@ try {
         $segLines = New-Object System.Collections.Generic.List[string]
         if ($titleImage) {
             $titleSeg = Join-Path $framesDir 'seg-title.mp4'
-            New-VideoSegment $titleImage 2 $titleSeg $Ffmpeg $Fps -Still
+            New-TitleSegment $titleImage 2 $titleSeg $Ffmpeg $Fps
             $segLines.Add("file '$titleSeg'")
         }
         foreach ($shot in $shots) {

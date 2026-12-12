@@ -17,7 +17,7 @@
 | `restore-project.ps1` | 从备份恢复到指定目录，默认拒绝覆盖非空目录；可恢复后跑静态自检 | `pwsh -File .\scripts\restore-project.ps1 -Target <目录> -RunSelftest` |
 | `render-cover.ps1` | 读 05 封面方案，离屏渲染 1080x1920 PNG | `pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md` |
 | `render-video.ps1` | 05 封面图 → 8 秒 1080x1920 动态预览 MP4（ffmpeg） | `pwsh -File .\scripts\render-video.ps1 -Cover .\tasks\<id>\05-cover.png` |
-| `render-storyboard.ps1` | 04 分镜表 → 按镜时长拼接的分镜动画 MP4 + SRT（默认 30fps；片头用 05 封面；`-Narrate` 出中文旁白；`-MediaDir` 用实拍片段替换信息卡；`-BurnSubtitles` 在片段模式烧录字幕） | `pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id> [-Narrate] [-MediaDir .\tasks\<id>\media] [-BurnSubtitles] [-Fps 30]` |
+| `render-storyboard.ps1` | 04 分镜表 → 按镜时长拼接的分镜动画 MP4 + SRT（默认 30fps；片头用 05 封面缓慢推近 + 淡入淡出；`-Narrate` 出中文旁白；`-MediaDir` 用实拍片段替换信息卡；`-BurnSubtitles` 在片段模式烧录字幕） | `pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id> [-Narrate] [-MediaDir .\tasks\<id>\media] [-BurnSubtitles] [-Fps 30]` |
 | `build-publish-package.ps1` | 07 发布计划 + 05/06 媒体 → `publish/`（视频、封面、SRT、发布说明、manifest）与 zip；07 过闸后 run-task 自动调用 | `pwsh -File .\scripts\build-publish-package.ps1 -TaskDir .\tasks\<id>` |
 | `tests\test-gates.ps1` | 闸门回归（11 个 fixture，退出码 0/1 断言） | `pwsh -File .\scripts\tests\test-gates.ps1` |
 

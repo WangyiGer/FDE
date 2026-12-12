@@ -105,7 +105,7 @@ pwsh -File .\scripts\backup-project.ps1
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
 - 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**11 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截。
-- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图、48 秒静音分镜动画、68 秒中文旁白版（`06-storyboard-voice.mp4`）和带 SRT/manifest 的发布包，但还没有接入实拍素材的完整成片；平台 API 发布未接。
+- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图、带片头动效的 48 秒静音分镜动画、68 秒中文旁白版（`06-storyboard-voice.mp4`）和带 SRT/manifest 的发布包，但还没有接入实拍素材的完整成片；平台 API 发布未接。
 - 质量数据见 `data/runs.jsonl`（**75 条**）与看板。
 - **远端仓库**：`https://github.com/WangyiGer/FDE`（private）；本机 `origin` 用 SSH `git@github.com:WangyiGer/FDE.git`，`master` 跟踪 `origin/master`；`config/`、`workspace-*/`、`reference/` 等敏感目录不入库。
 - **看板**新增“运行环境”快照（E 盘健康/剩余、D 盘备份时效、ffmpeg、Git 远端）和“媒体与发布”面板（最近任务的旁白/静音分镜、封面/字幕、发布包）；`.github/workflows/ci.yml` 在 `windows-latest` 跑静态自检。
