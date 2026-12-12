@@ -1,0 +1,218 @@
+# render-storyboard.ps1 — 用 04 分镜表生成 06 分镜动画预览片（1080x1920 MP4）
+#
+# 用法：
+#   pwsh -File "E:\FDE\scripts\render-storyboard.ps1" -TaskDir "E:\FDE\tasks\<任务号>"
+#   pwsh -File "...\render-storyboard.ps1" -TaskDir ... -Output ...\06-storyboard.mp4 -KeepFrames
+#
+# 说明：
+#   - 解析 04-jiaoben.md 的七列表格（镜号/景别/画面/动作/口播/字幕/时长），每镜生成一张信息卡；
+#   - 片头用 05-cover.png（没有就用纯色标题卡），按每镜时长拼接成 animatic（分镜动画），不是实拍成片；
+#   - 依赖 ffmpeg：默认 D:\develop\ffmpeg\ffmpeg.exe，找不到回退 PATH；
+#   - 临时帧放在 %TEMP%，默认生成后删除，不往项目里留垃圾。
+
+param(
+    [Parameter(Mandatory = $true)][string]$TaskDir,
+    [string]$Output = '',
+    [string]$Ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe',
+    [switch]$KeepFrames
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+
+$taskPath = (Resolve-Path -LiteralPath $TaskDir).Path
+$j04 = Join-Path $taskPath '04-jiaoben.md'
+$cover = Join-Path $taskPath '05-cover.png'
+if (-not (Test-Path -LiteralPath $j04)) { throw "找不到 04 分镜表：$j04" }
+if (-not $Output) { $Output = Join-Path $taskPath '06-storyboard.mp4' }
+
+if (-not (Test-Path -LiteralPath $Ffmpeg)) {
+    $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
+    if ($cmd) { $Ffmpeg = $cmd.Source } else { throw '找不到 ffmpeg：请把 ffmpeg.exe 放到 D:\develop\ffmpeg\ 或加入 PATH' }
+}
+
+$W = 1080; $H = 1920
+$accent = [System.Drawing.ColorTranslator]::FromHtml('#F5C451')
+$bg = [System.Drawing.ColorTranslator]::FromHtml('#0B1220')
+$bg2 = [System.Drawing.Color]::FromArgb(255, 18, 28, 46)
+$muted = [System.Drawing.Color]::FromArgb(190, 255, 255, 255)
+$faint = [System.Drawing.Color]::FromArgb(120, 255, 255, 255)
+$mutedBrush = New-Object System.Drawing.SolidBrush($muted)
+$faintBrush = New-Object System.Drawing.SolidBrush($faint)
+
+function Wrap-Text([string]$text, $font, $graphics, [single]$maxWidth) {
+    $lines = @(); $line = ''
+    foreach ($ch in $text.ToCharArray()) {
+        $test = $line + $ch
+        if ($graphics.MeasureString($test, $font).Width -gt $maxWidth -and $line.Length -gt 0) {
+            $lines += $line; $line = [string]$ch
+        } else { $line = $test }
+    }
+    if ($line.Length -gt 0) { $lines += $line }
+    return $lines
+}
+
+function New-BaseCanvas {
+    $bmp = New-Object System.Drawing.Bitmap($W, $H)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+    $rect = New-Object System.Drawing.Rectangle(0, 0, $W, $H)
+    $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, $bg, $bg2, 90.0)
+    $g.FillRectangle($grad, $rect)
+    $grad.Dispose()
+    return @{ Bitmap = $bmp; Graphics = $g }
+}
+
+function New-ShotCard($shot, [int]$idx, [int]$count, [string]$path) {
+    $canvas = New-BaseCanvas
+    $bmp = $canvas.Bitmap; $g = $canvas.Graphics
+    try {
+        $brandFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 30, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+        $goldBrush = New-Object System.Drawing.SolidBrush($accent)
+        $g.DrawString('FDE · 分镜动画预览', $brandFont, $goldBrush, 84, 80)
+
+        $snFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 60, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+        $whiteBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+        $g.DrawString(("SN {0:D2} / {1:D2}" -f $idx, $count), $snFont, $whiteBrush, 80, 140)
+
+        $sceneFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 34, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawString($shot.Scene, $sceneFont, $goldBrush, 700, 168)
+
+        $pen = New-Object System.Drawing.Pen($accent, 8)
+        $g.DrawLine($pen, 84, 250, 300, 250)
+        $pen.Dispose()
+
+        # 画面描述
+        $labelFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 30, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawString('画面', $labelFont, $goldBrush, 84, 300)
+
+        $visualSize = 52
+        $visualFont = New-Object System.Drawing.Font('Microsoft YaHei UI', $visualSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+        $visualLines = Wrap-Text $shot.Visual $visualFont $g 900
+        while ($visualLines.Count -gt 5 -and $visualSize -gt 36) {
+            $visualFont.Dispose(); $visualSize -= 4
+            $visualFont = New-Object System.Drawing.Font('Microsoft YaHei UI', $visualSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+            $visualLines = Wrap-Text $shot.Visual $visualFont $g 900
+        }
+        $y = 360
+        foreach ($line in $visualLines) {
+            $g.DrawString($line, $visualFont, $whiteBrush, 84, $y)
+            $y += [math]::Round($visualSize * 1.4)
+        }
+
+        # 动作
+        $actionFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 34, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawString('动作', $labelFont, $goldBrush, 84, 780)
+        $actionLines = Wrap-Text $shot.Action $actionFont $g 900
+        $ay = 830
+        foreach ($line in $actionLines) {
+            $g.DrawString($line, $actionFont, $mutedBrush, 84, $ay)
+            $ay += 48
+        }
+
+        # 字幕（最醒目的信息）
+        $g.DrawString('字幕', $labelFont, $goldBrush, 84, 1000)
+        $subSize = 64
+        $subFont = New-Object System.Drawing.Font('Microsoft YaHei UI', $subSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+        $subLines = Wrap-Text $shot.Subtitle $subFont $g 920
+        while ($subLines.Count -gt 3 -and $subSize -gt 42) {
+            $subFont.Dispose(); $subSize -= 4
+            $subFont = New-Object System.Drawing.Font('Microsoft YaHei UI', $subSize, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+            $subLines = Wrap-Text $shot.Subtitle $subFont $g 920
+        }
+        $sy = 1070
+        foreach ($line in $subLines) {
+            $g.DrawString($line, $subFont, $goldBrush, 84, $sy)
+            $sy += [math]::Round($subSize * 1.35)
+        }
+
+        # 口播
+        $narFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 28, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawString('口播', $labelFont, $goldBrush, 84, 1370)
+        $narLines = Wrap-Text $shot.Narration $narFont $g 900
+        $ny = 1415
+        foreach ($line in ($narLines | Select-Object -First 4)) {
+            $g.DrawString($line, $narFont, $mutedBrush, 84, $ny)
+            $ny += 40
+        }
+
+        # 底部时长与品牌
+        $footFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 26, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawString(("时长 {0}s · FDE 交付工程师" -f $shot.Seconds), $footFont, $faintBrush, 84, 1790)
+
+        $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $g.Dispose(); $bmp.Dispose()
+    }
+}
+
+# 1. 解析 04 七列表格
+$text = Get-Content -LiteralPath $j04 -Raw -Encoding UTF8
+$shots = @()
+foreach ($line in ($text -split "`r?`n")) {
+    if ($line -notmatch '^\s*\|') { continue }
+    $cells = @(($line.Trim().Trim('|') -split '\|') | ForEach-Object { $_.Trim() })
+    if ($cells.Count -lt 7) { continue }
+    if ($cells[0] -notmatch '^\d+$') { continue }
+    $sec = 0.0
+    $m = [regex]::Match($cells[6], '(\d+(?:\.\d+)?)')
+    if ($m.Success) { $sec = [double]$m.Groups[1].Value }
+    if ($sec -le 0) { continue }
+    $shots += [pscustomobject]@{
+        No = [int]$cells[0]; Scene = $cells[1]; Visual = $cells[2]; Action = $cells[3]
+        Narration = $cells[4]; Subtitle = $cells[5]; Seconds = $sec
+    }
+}
+if ($shots.Count -eq 0) { throw "04 分镜表没有解析到镜头行：$j04" }
+
+# 2. 生成每镜卡片到临时目录
+$framesDir = Join-Path $env:TEMP ("fde-storyboard-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory $framesDir -Force | Out-Null
+try {
+    $i = 0
+    foreach ($shot in $shots) {
+        $i++
+        New-ShotCard $shot $i $shots.Count (Join-Path $framesDir ("shot-{0:D2}.png" -f $i))
+    }
+
+    # 3. 拼 concat 清单：片头 2 秒 + 每镜按 04 时长
+    $listPath = Join-Path $framesDir 'concat.txt'
+    $lines = New-Object System.Collections.Generic.List[string]
+    $total = 0.0
+    $titleImage = if (Test-Path -LiteralPath $cover) { $cover } else { $null }
+    if ($titleImage) {
+        $lines.Add("file '$titleImage'")
+        $lines.Add('duration 2')
+        $total = 2.0
+    }
+    foreach ($shot in $shots) {
+        $img = Join-Path $framesDir ("shot-{0:D2}.png" -f $shot.No)
+        $lines.Add("file '$img'")
+        $lines.Add("duration $($shot.Seconds)")
+        $total += $shot.Seconds
+    }
+    # concat demuxer 要求最后一张重复一次，否则末镜可能不出帧
+    $lastImg = Join-Path $framesDir ("shot-{0:D2}.png" -f $shots[$shots.Count - 1].No)
+    $lines.Add("file '$lastImg'")
+    [IO.File]::WriteAllLines($listPath, $lines, (New-Object System.Text.UTF8Encoding($false)))
+
+    # 4. ffmpeg 合成
+    $ffArgs = @(
+        '-y', '-f', 'concat', '-safe', '0', '-i', $listPath,
+        '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+        '-t', "$total", '-r', '25',
+        '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-b:a', '128k',
+        '-movflags', '+faststart', '-shortest',
+        $Output
+    )
+    & $Ffmpeg -hide_banner -loglevel error @ffArgs
+    if ($LASTEXITCODE -ne 0) { throw "ffmpeg 退出码 $LASTEXITCODE" }
+
+    $item = Get-Item -LiteralPath $Output
+    Write-Host ("分镜预览 {0}（{1:N1} MB，{2:N1} 秒，{3} 镜）" -f $item.FullName, ($item.Length / 1MB), $total, $shots.Count)
+} finally {
+    if (-not $KeepFrames) { Remove-Item -LiteralPath $framesDir -Recurse -Force -ErrorAction SilentlyContinue }
+    else { Write-Host "帧保留：$framesDir" }
+}

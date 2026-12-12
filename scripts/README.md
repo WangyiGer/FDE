@@ -3,7 +3,7 @@
 | 脚本 | 作用 | 常用命令 |
 |---|---|---|
 | `start-team.ps1` | 先查 E 盘健康、备份时效并抽查 100 个文件，再拉起 Ollama、Gateway，校验配置并列出 9 个 Agent | `pwsh -File .\scripts\start-team.ps1` |
-| `run-task.ps1` | 8 阶段流水线入口（06/07 默认脚本生成；05 过闸后自动出封面图，06 过闸后自动出预览片） | `pwsh -File .\scripts\run-task.ps1 -TaskId <id> -Stages <阶段>` |
+| `run-task.ps1` | 8 阶段流水线入口（06/07 默认脚本生成；05 过闸后自动出封面图，06 过闸后自动出分镜动画） | `pwsh -File .\scripts\run-task.ps1 -TaskId <id> -Stages <阶段>` |
 | `check-artifact.ps1` | 结构闸门，退出码 0/1 | `pwsh -File .\scripts\check-artifact.ps1 -Stage <阶段> -Path <产出>` |
 | `runlog.ps1` | `runs.jsonl` 读写函数（被下面两个引用） | 不单独调用 |
 | `rate-run.ps1` | 评分、备忘、补录 | `pwsh -File .\scripts\rate-run.ps1 -Action list` |
@@ -16,6 +16,7 @@
 | `restore-project.ps1` | 从备份恢复到指定目录，默认拒绝覆盖非空目录；可恢复后跑静态自检 | `pwsh -File .\scripts\restore-project.ps1 -Target <目录> -RunSelftest` |
 | `render-cover.ps1` | 读 05 封面方案，离屏渲染 1080x1920 PNG | `pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md` |
 | `render-video.ps1` | 05 封面图 → 8 秒 1080x1920 动态预览 MP4（ffmpeg） | `pwsh -File .\scripts\render-video.ps1 -Cover .\tasks\<id>\05-cover.png` |
+| `render-storyboard.ps1` | 04 分镜表 → 按镜时长拼接的分镜动画 MP4（片头用 05 封面） | `pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id>` |
 | `tests\test-gates.ps1` | 闸门回归（11 个 fixture，退出码 0/1 断言） | `pwsh -File .\scripts\tests\test-gates.ps1` |
 
 以下三个是迁移工具，保留原说明。

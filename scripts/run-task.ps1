@@ -355,9 +355,21 @@ function Render-Cover([string]$artifact) {
 }
 
 function Render-Preview([string]$artifact) {
+    $taskDir = Split-Path -Parent $artifact
+    $storyScript = Join-Path $PSScriptRoot 'render-storyboard.ps1'
+    $j04 = Join-Path $taskDir '04-jiaoben.md'
+    if ((Test-Path $storyScript) -and (Test-Path $j04)) {
+        $storyMp4 = Join-Path $taskDir '06-storyboard.mp4'
+        & pwsh -NoProfile -File $storyScript -TaskDir $taskDir -Output $storyMp4
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $storyMp4)) {
+            Write-Host ("    分镜预览片 {0}（{1:N1} MB）" -f $storyMp4, ((Get-Item $storyMp4).Length / 1MB))
+            return
+        }
+        Write-Host '    分镜预览片渲染失败，改用封面预览'
+    }
+
     $videoScript = Join-Path $PSScriptRoot 'render-video.ps1'
     if (-not (Test-Path $videoScript)) { return }
-    $taskDir = Split-Path -Parent $artifact
     $cover = Join-Path $taskDir '05-cover.png'
     if (-not (Test-Path $cover)) { return }
     $mp4 = Join-Path $taskDir '06-preview.mp4'
