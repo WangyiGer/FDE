@@ -70,6 +70,9 @@ Set-Location .\dashboard; lark-cli apps +deploy --file-path ./index.html --app-i
 # 6. 验收复核（产物齐全、逐段过闸、账本有最终版且 ≥3★、11 个回归用例、看板、运行时）
 pwsh -File .\scripts\verify-acceptance.ps1
 
+# 6b. 媒体链路冒烟（05 封面 + 06 分镜，不写账本，测完自动清理）
+pwsh -File .\scripts\smoke-test.ps1
+
 # 7. 项目文件镜像到 D 盘（计划任务 FDE Backup 每 6 小时自动跑）
 pwsh -File .\scripts\backup-project.ps1
 ```
@@ -96,3 +99,4 @@ pwsh -File .\scripts\backup-project.ps1
 - 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图和 48 秒/9 镜分镜动画（`06-storyboard.mp4`），但还没有接入实拍素材的完整成片；平台 API 发布未接。
 - 质量数据见 `data/runs.jsonl`（**75 条**）与看板。
 - **远端仓库**：`https://github.com/WangyiGer/FDE`（private），`master` 跟踪 `origin/master`；`config/`、`workspace-*/`、`reference/` 等敏感目录不入库。
+- **看板**新增“运行环境”快照（E 盘健康/剩余、D 盘备份时效、ffmpeg、Git 远端）；`.github/workflows/ci.yml` 在 `windows-latest` 跑静态自检。

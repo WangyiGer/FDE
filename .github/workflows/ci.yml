@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  static:
+    name: Static checks (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Gate regression fixtures
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/tests/test-gates.ps1
+
+      - name: Project self-test (no runtime)
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/selftest.ps1 -SkipRuntime

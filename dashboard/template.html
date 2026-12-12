@@ -67,6 +67,17 @@
   .grid-2{display:grid;grid-template-columns:1.55fr .9fr;gap:18px;align-items:stretch}
   @media (max-width:960px){.grid-2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
 
+  /* 运行环境 */
+  .env-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px 18px}
+  .env-card{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+  .env-card .k{font-size:11px;color:var(--muted);letter-spacing:.3px}
+  .env-card .v{font-size:17px;font-weight:800;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .env-card .f{font-size:10.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .env-card.ok .v{color:var(--ok)}
+  .env-card.warn .v{color:var(--warn)}
+  .env-card.bad .v{color:var(--bad)}
+  @media (max-width:960px){.env-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
   /* 阶段条 */
   .bar-row{display:grid;grid-template-columns:78px 1fr 130px;gap:12px;align-items:center;padding:8px 0}
   .bar-row .name{font-size:13px;color:var(--text);font-weight:500}
@@ -214,6 +225,11 @@
 
 <main>
   <section class="kpis" id="kpis"></section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>运行环境</h2><span class="hint">构建时快照：磁盘 / 备份 / 媒体链 / 远端</span></div>
+    <div class="env-grid" id="envGrid"></div>
+  </section>
 
   <section class="grid-2">
     <div class="panel">
@@ -553,12 +569,32 @@ function setView(v){
   el('runFilters').style.display = (v==='runs') ? '' : 'none';
 }
 
+/* ===== 运行环境 ===== */
+function renderEnv(){
+  const grid = el('envGrid');
+  if (!grid) return;
+  const s = META.system || {};
+  const age = (typeof s.backupAgeHours === 'number') ? s.backupAgeHours : null;
+  const cards = [
+    { k:'E 盘', v:s.eHealth || '未知', f:`剩余 ${s.eFreeGB ?? '—'} GB`, cls:(s.eHealth === 'Healthy' ? 'ok' : 'warn') },
+    { k:'D 盘备份', v:(age === null ? '无记录' : `${age} 小时前`), f:(s.backupAt || 'backup.log 未找到'), cls:(age !== null && age <= 8 ? 'ok' : 'warn') },
+    { k:'FFmpeg', v:(s.ffmpeg ? '可用' : '缺失'), f:'D:\\develop\\ffmpeg', cls:(s.ffmpeg ? 'ok' : 'warn') },
+    { k:'Git 远端', v:(s.gitCommit || '—'), f:(s.gitRemote || '未配置 origin'), cls:(s.gitRemote ? 'ok' : 'warn') }
+  ];
+  grid.innerHTML = cards.map(c => `
+    <div class="env-card ${c.cls}">
+      <div class="k">${esc(c.k)}</div>
+      <div class="v" title="${esc(c.v)}">${esc(c.v)}</div>
+      <div class="f" title="${esc(c.f)}">${esc(c.f)}</div>
+    </div>`).join('');
+}
+
 /* ===== 初始化 ===== */
 function init(){
   el('genAt').textContent = '生成于 ' + META.generatedAt;
   el('footNote').textContent = META.footnote;
   renderKpis(); renderStages(); renderDonut(); renderCounts(); renderTable(); renderQueue(); renderBad(); renderTeam();
-  renderTasks(); renderAgents();
+  renderTasks(); renderAgents(); renderEnv();
   setView('runs');
 
   const stageSel = el('stageSel');

@@ -1,5 +1,21 @@
 # 变更记录
 
+## 0.5.1 — 2026-12-13 03:35（冒烟测试 / 环境看板 / CI）
+
+### 变更
+
+- **`run-task.ps1` 增加 `-NoLedger`**：冒烟模式不写 `data/runs.jsonl`；05/06/07 三条脚本生成分支都生效，06 分支同时补上 `Render-Preview` 调用（此前只生成剪辑清单，不出分镜动画）。
+- **新增 `scripts/smoke-test.ps1`**：复制真实任务 03/04 到临时 `SMOKE-MEDIA-*`，用 `run-task -NoLedger -Stages fengmain,jianji` 验证 05 封面 + 06 分镜链路，断言账本行数不变；成功自动清理，失败保留目录。
+- **看板新增“运行环境”面板**：E 盘健康/剩余、D 盘备份时效、ffmpeg、Git 远端与当前提交；构建时快照，不依赖浏览器网络。
+- **新增 GitHub Actions** `.github/workflows/ci.yml`：`windows-latest` 跑 11 个闸门 fixture + `selftest.ps1 -SkipRuntime`。
+- 文档同步：README 6b、运维手册“媒体冒烟与验收”、`scripts/README.md`。
+
+### 验证
+
+- `smoke-test.ps1` 通过：05 封面 34.3 KB、06 分镜 580 KB、账本保持 75 条，测试目录已清理。
+- 看板重新生成：75 条记录 / 26 份产出 / 98.1 KB，注入 `system` 块；E 盘 `Warning`、备份 0.1 小时前、ffmpeg 可用、Git `c442ce2`。
+- 静态自检 11/11；完整验收待本轮重跑。
+
 ## 0.5.0 — 2026-12-13 03:28（验收覆盖媒体产物）
 
 ### 变更

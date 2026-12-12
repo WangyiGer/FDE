@@ -20,7 +20,8 @@ param(
     [switch]$FengMainModel,
 [switch]$JianJiModel,
     [switch]$FabuModel,
-    [switch]$NoWait
+    [switch]$NoWait,
+    [switch]$NoLedger
 )
 
 $ErrorActionPreference = 'Continue'
@@ -432,8 +433,13 @@ foreach ($stage in $Stages) {
                 if ($gateC -eq 'FAIL') { [IO.File]::WriteAllText([IO.Path]::ChangeExtension($outFile, '.gate.txt'), "结构闸门未通过（fengmain）：见运行输出`r`n", (New-Object System.Text.UTF8Encoding($false))) }
             }
             $summary += [pscustomobject]@{ Stage = $stage; Agent = 'script'; Output = $outFile; Seconds = 0; Ok = $true; Risks = $risksC.Count; Gate = $gateC }
-            $recC = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent 'script' -Model 'none' -Seconds 0 -Bytes (Get-Item $outFile).Length -Risks $risksC.Count -Gate $gateC -Path $outFile
-            Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recC)
+            $recC = 0
+            if (-not $NoLedger) {
+                $recC = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent 'script' -Model 'none' -Seconds 0 -Bytes (Get-Item $outFile).Length -Risks $risksC.Count -Gate $gateC -Path $outFile
+                Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recC)
+            } else {
+                Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
+            }
             if ($gateC -ne 'FAIL') { Render-Cover $outFile }
             if ($stage -eq 'jianji' -and $gateC -ne 'FAIL') { Render-Preview $outFile }
             if ($def.needConfirm -and -not $NoWait) {
@@ -470,8 +476,14 @@ foreach ($stage in $Stages) {
                 if ($gate -eq 'FAIL') { [IO.File]::WriteAllText([IO.Path]::ChangeExtension($outFile, '.gate.txt'), "结构闸门未通过（jianji）：见运行输出`r`n", (New-Object System.Text.UTF8Encoding($false))) }
             }
             $summary += [pscustomobject]@{ Stage = $stage; Agent = 'script'; Output = $outFile; Seconds = 0; Ok = $true; Risks = $risks.Count; Gate = $gate }
-            $recId = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent 'script' -Model 'none' -Seconds 0 -Bytes (Get-Item $outFile).Length -Risks $risks.Count -Gate $gate -Path $outFile
-            Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recId)
+            $recId = 0
+            if (-not $NoLedger) {
+                $recId = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent 'script' -Model 'none' -Seconds 0 -Bytes (Get-Item $outFile).Length -Risks $risks.Count -Gate $gate -Path $outFile
+                Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recId)
+            } else {
+                Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
+            }
+            if ($gate -ne 'FAIL') { Render-Preview $outFile }
             if ($def.needConfirm -and -not $NoWait) {
                 Write-Host ''
                 Write-Host ("!! 人工确认点：{0}。看过产出后再继续下一阶段。" -f $def.name)
@@ -501,8 +513,13 @@ foreach ($stage in $Stages) {
             if ($gateF -eq 'FAIL') { [IO.File]::WriteAllText([IO.Path]::ChangeExtension($outFile, '.gate.txt'), "结构闸门未通过（fabu）：见运行输出`r`n", (New-Object System.Text.UTF8Encoding($false))) }
         }
         $summary += [pscustomobject]@{ Stage = $stage; Agent = 'script'; Output = $outFile; Seconds = 0; Ok = $true; Risks = $risksF.Count; Gate = $gateF }
-        $recF = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent 'script' -Model 'none' -Seconds 0 -Bytes (Get-Item $outFile).Length -Risks $risksF.Count -Gate $gateF -Path $outFile
-        Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recF)
+        $recF = 0
+        if (-not $NoLedger) {
+            $recF = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent 'script' -Model 'none' -Seconds 0 -Bytes (Get-Item $outFile).Length -Risks $risksF.Count -Gate $gateF -Path $outFile
+            Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recF)
+        } else {
+            Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
+        }
         continue
     }
 
@@ -648,8 +665,13 @@ foreach ($stage in $Stages) {
                 }
             }
             $summary += [pscustomobject]@{ Stage = $stage; Agent = $def.agent; Output = $outFile; Seconds = [int]$sw.Elapsed.TotalSeconds; Ok = $true; Risks = $risks.Count; Gate = $gate }
-            $recId = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent $def.agent -Model $Model -Seconds ([int]$sw.Elapsed.TotalSeconds) -Bytes (Get-Item $outFile).Length -Risks $risks.Count -Gate $gate -Path $outFile
-            Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recId)
+            $recId = 0
+            if (-not $NoLedger) {
+                $recId = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent $def.agent -Model $Model -Seconds ([int]$sw.Elapsed.TotalSeconds) -Bytes (Get-Item $outFile).Length -Risks $risks.Count -Gate $gate -Path $outFile
+                Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recId)
+            } else {
+                Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
+            }
             if ($stage -eq 'fengmain' -and $gate -ne 'FAIL') { Render-Cover $outFile }
             if ($stage -eq 'jianji' -and $gate -ne 'FAIL') { Render-Preview $outFile }
         } else {

@@ -55,6 +55,30 @@ $artJson = ConvertTo-Json -InputObject $artifacts -Depth 4 -Compress
 if ($artJson -eq 'null') { $artJson = '{}' }
 
 # ---------- 元信息 ----------
+# 运行环境快照：E 盘健康、D 盘备份时效、ffmpeg、Git 远端；只做展示，不影响看板数据。
+$eVol = Get-Volume -DriveLetter E -ErrorAction SilentlyContinue
+$eHealth = if ($eVol) { [string]$eVol.HealthStatus } else { '未知' }
+$eFreeGB = if ($eVol) { [math]::Round($eVol.SizeRemaining / 1GB, 1) } else { $null }
+
+$backupLog = 'D:\FDE-data\backup.log'
+$backupAt = ''
+$backupAgeHours = $null
+if (Test-Path -LiteralPath $backupLog) {
+    $fi = Get-Item -LiteralPath $backupLog
+    $backupAt = $fi.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
+    $backupAgeHours = [math]::Round(((Get-Date) - $fi.LastWriteTime).TotalHours, 1)
+}
+
+$ffmpegExists = Test-Path -LiteralPath 'D:\develop\ffmpeg\ffmpeg.exe'
+$gitCommit = ''
+$gitRemote = ''
+$gitCmd = Get-Command git -ErrorAction SilentlyContinue
+$gitExe = if ($gitCmd) { $gitCmd.Source } elseif (Test-Path 'D:\develop\Git\cmd\git.exe') { 'D:\develop\Git\cmd\git.exe' } else { '' }
+if ($gitExe) {
+    try { $gitCommit = (& $gitExe -C $Root rev-parse --short HEAD 2>$null).Trim() } catch { }
+    try { $gitRemote = (& $gitExe -C $Root remote get-url origin 2>$null).Trim() } catch { }
+}
+
 $meta = [ordered]@{
     generatedAt = (Get-Date -Format 'yyyy-MM-dd HH:mm')
     footnote    = '数据来自 data/runs.jsonl；评分请用 scripts/rate-run.ps1，改完记录后重跑 scripts/build-dashboard.ps1 刷新本页。'
@@ -69,6 +93,15 @@ $meta = [ordered]@{
         @{ id = 'ai-fabu';    role = '发布专员' },
         @{ id = 'ai-baobiao'; role = '数据分析师' }
     )
+    system      = [ordered]@{
+        eHealth        = $eHealth
+        eFreeGB        = $eFreeGB
+        backupAt       = $backupAt
+        backupAgeHours = $backupAgeHours
+        ffmpeg         = $ffmpegExists
+        gitCommit      = $gitCommit
+        gitRemote      = $gitRemote
+    }
 }
 $metaJson = ConvertTo-Json -InputObject $meta -Depth 5 -Compress
 
