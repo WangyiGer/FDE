@@ -48,6 +48,9 @@ pwsh -File .\scripts\start-team.ps1
 # 2. 跑一条流水线（默认本地 qwen3-4b-32k）
 pwsh -File .\scripts\run-task.ps1 -TaskId FDE-20261212-002 -Stages wenan,cehua,jiaoben,fengmain,jianji,fabu
 
+# 2b. 把 05 封面方案渲染成 1080x1920 PNG
+pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md
+
 # 3. 单独校验某段产出
 pwsh -File .\scripts\check-artifact.ps1 -Stage jianji -Path .\tasks\<id>\06-jianji.md -Ref .\tasks\<id>\04-jiaoben.md
 
