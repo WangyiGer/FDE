@@ -13,6 +13,7 @@
 | `watchdog.ps1` | 守护 Gateway/Ollama，流水线在跑时不重启 | `pwsh -File .\scripts\watchdog.ps1 -DryRun` |
 | `backup-project.ps1` | 项目文件镜像到 `D:\FDE-data\backup-current`，流水线在跑时跳过 | `pwsh -File .\scripts\backup-project.ps1 -DryRun` |
 | `verify-backup.ps1` | 先比对源/备份文件清单，再逐文件 SHA256；不建临时目录 | `pwsh -File .\scripts\verify-backup.ps1 -Quick` |
+| `restore-project.ps1` | 从备份恢复到指定目录，默认拒绝覆盖非空目录；可恢复后跑静态自检 | `pwsh -File .\scripts\restore-project.ps1 -Target <目录> -RunSelftest` |
 | `tests\test-gates.ps1` | 闸门回归（11 个 fixture，退出码 0/1 断言） | `pwsh -File .\scripts\tests\test-gates.ps1` |
 
 以下三个是迁移工具，保留原说明。

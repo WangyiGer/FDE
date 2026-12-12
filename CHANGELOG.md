@@ -1,5 +1,18 @@
 # 变更记录
 
+## 0.4.4 — 2026-12-13 02:46（恢复脚本与演练）
+
+### 变更
+
+- **新增 `scripts/restore-project.ps1`**：从 `D:\FDE-data\backup-current` 恢复到指定目录；默认目标非空拒绝覆盖（`-Force` 才覆盖）；恢复前做 100 文件抽查；可 `-RunSelftest` 恢复后跑静态自检；恢复后不会自动改 `openclaw.json`。
+- 文档同步：`scripts/README.md`、运维手册备份节。
+
+### 验证
+
+- 演练恢复到 `D:\FDE-data\restore-drill-20261213`：1646 个文件，2.9 秒。
+- 恢复目录 `selftest.ps1 -SkipRuntime`：11/11 通过（目录、语法、账本 75 条、06/07 闸门、fixtures、看板）。
+- 演练目录测完已删除，未进入 git。
+
 ## 0.4.3 — 2026-12-13 02:43（开工自检加存储与备份）
 
 ### 变更
