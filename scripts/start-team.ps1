@@ -19,6 +19,47 @@ function Test-Http([string]$Url, [int]$TimeoutSec = 4) {
     }
 }
 
+# ---------- 0. 存储与备份 ----------
+Write-Host '[0/4] 存储与备份...'
+try {
+    $vol = Get-Volume -DriveLetter E -ErrorAction Stop
+    $freeGB = [math]::Round($vol.SizeRemaining / 1GB, 1)
+    if ($vol.HealthStatus -eq 'Healthy') {
+        Write-Host "  E 盘正常（$($vol.HealthStatus)），剩余 ${freeGB} GB"
+    } else {
+        Write-Host "  [警告] E 盘状态 $($vol.HealthStatus)，剩余 ${freeGB} GB；D 盘备份是兜底"
+    }
+} catch {
+    Write-Host "  [警告] 读不到 E 盘状态：$($_.Exception.Message)"
+}
+
+$backupDir = 'D:\FDE-data\backup-current'
+$backupLog = 'D:\FDE-data\backup.log'
+if (Test-Path $backupDir) {
+    $lastBackup = $null
+    if (Test-Path $backupLog) {
+        $tail = Get-Content $backupLog -Tail 1 -Encoding UTF8
+        if ($tail -match '^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})') {
+            $lastBackup = [datetime]::ParseExact($matches[1], 'yyyy-MM-dd HH:mm:ss', $null)
+        }
+    }
+    if ($lastBackup) {
+        $ageH = [math]::Round(((Get-Date) - $lastBackup).TotalHours, 1)
+        if ($ageH -gt 8) { Write-Host "  [警告] 最近备份在 ${ageH} 小时前（计划任务 FDE Backup 可能没跑）" }
+        else { Write-Host "  最近备份在 ${ageH} 小时前" }
+    } else {
+        Write-Host '  [警告] 读不到备份日志，检查 D:\FDE-data\backup.log'
+    }
+    $vb = Join-Path $PSScriptRoot 'verify-backup.ps1'
+    if (Test-Path $vb) {
+        & pwsh -NoProfile -File $vb -Quick -Sample 100 *> $null
+        if ($LASTEXITCODE -eq 0) { Write-Host '  备份抽查 100 个文件：通过' }
+        else { Write-Host '  [警告] 备份抽查未通过，跑 scripts\verify-backup.ps1 看详情' }
+    }
+} else {
+    Write-Host '  [警告] D 盘备份目录不存在，先跑 scripts\backup-project.ps1'
+}
+
 # ---------- 1. Ollama ----------
 if (-not (Test-Http 'http://127.0.0.1:11434/api/tags')) {
     Write-Host '[1/4] Ollama 未响应，正在拉起...'

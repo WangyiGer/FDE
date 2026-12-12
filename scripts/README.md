@@ -2,7 +2,7 @@
 
 | 脚本 | 作用 | 常用命令 |
 |---|---|---|
-| `start-team.ps1` | 拉起 Ollama、Gateway，校验配置并列出 9 个 Agent | `pwsh -File .\scripts\start-team.ps1` |
+| `start-team.ps1` | 先查 E 盘健康、备份时效并抽查 100 个文件，再拉起 Ollama、Gateway，校验配置并列出 9 个 Agent | `pwsh -File .\scripts\start-team.ps1` |
 | `run-task.ps1` | 8 阶段流水线入口（06/07 默认脚本生成） | `pwsh -File .\scripts\run-task.ps1 -TaskId <id> -Stages <阶段>` |
 | `check-artifact.ps1` | 结构闸门，退出码 0/1 | `pwsh -File .\scripts\check-artifact.ps1 -Stage <阶段> -Path <产出>` |
 | `runlog.ps1` | `runs.jsonl` 读写函数（被下面两个引用） | 不单独调用 |
