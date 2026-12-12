@@ -12,6 +12,7 @@
 
 - 首次镜像：1644 个文件 / 40.1 MB，34 秒，`robocopy=1`。
 - 计划任务立即触发：增量 0.4 秒，`LastTaskResult=0`，日志 `D:\FDE-data\backup.log` 记录 source/backup 文件数一致。
+- 随机抽 30 个备份文件与源文件做 SHA256 比对，0 差异。
 
 ## 0.4.0 — 2026-12-13 02:30（迁至 E:\FDE）
 
