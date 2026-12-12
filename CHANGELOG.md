@@ -1,5 +1,19 @@
 # 变更记录
 
+## 0.5.5 — 2026-12-13 04:00（片段模式字幕烧录）
+
+### 变更
+
+- **`render-storyboard.ps1` 新增 `-BurnSubtitles`**：仅在有外部片段时用 ffmpeg `subtitles`/libass 把同名 SRT 烧到画面底部（白字黑描边）；输出 `*-subbed.mp4`，信息卡模式自动跳过，避免叠字。
+- **`run-task.ps1` 新增 `-BurnSubtitles`** 并透传到 06；旁白失败退回静音分镜时同样带上该开关。
+- **`build-publish-package.ps1` 优先选择 `*-subbed.mp4`**，没有则回退旁白版/静音版/封面预览；SRT 自动去掉 `-subbed` 后缀匹配原字幕。
+- 文档同步 README 2c、运维手册、架构说明、`scripts/README.md`。
+
+### 验证
+
+- 临时任务 `SMOKE-BURN-*`：2 镜 testsrc2/smptebars 片段 + 7 镜信息卡，`run-task -Stages jianji -NoLedger -Narrate -BurnSubtitles` 生成 68.8 秒旁白版和 4.6 MB 烧录版；抽帧确认字幕在画面底部，测完删除。
+- 无片段任务仍走信息卡，`-BurnSubtitles` 自动跳过，不影响既有静音/旁白流程。
+
 ## 0.5.4 — 2026-12-13 03:55（外部片段混合拼接）
 
 ### 变更

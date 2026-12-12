@@ -20,6 +20,7 @@ param(
     [int]$Volume = 100,
     [string]$MediaDir = '',
     [switch]$ForceCards,
+    [switch]$BurnSubtitles,
     [switch]$KeepFrames
 )
 
@@ -382,6 +383,21 @@ try {
     $item = Get-Item -LiteralPath $Output
     $label = if ($Narrate) { '旁白分镜' } else { '分镜预览' }
     Write-Host ("{0} {1}（{2:N1} MB，{3:N1} 秒，{4} 镜）" -f $label, $item.FullName, ($item.Length / 1MB), $total, $shots.Count)
+
+    # 6. 可选字幕烧录：信息卡本身已有字幕，只在有外部片段时做，避免叠字
+    if ($BurnSubtitles) {
+        if ($clipCount -le 0) {
+            Write-Warning '本次没有外部片段，信息卡已含字幕，跳过字幕烧录'
+        } else {
+            $baseName = [IO.Path]::GetFileNameWithoutExtension($Output)
+            $subbed = Join-Path (Split-Path -Parent $Output) ($baseName + '-subbed.mp4')
+            $srtFilter = $srtPath.Replace('\', '/').Replace(':', '\:')
+            $subVf = "subtitles='$srtFilter':force_style='FontName=Microsoft YaHei,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=1,Shadow=0,MarginV=40'"
+            & $Ffmpeg -y -hide_banner -loglevel error -i $Output -vf $subVf -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -c:a copy -movflags +faststart $subbed
+            if ($LASTEXITCODE -ne 0) { Write-Warning "字幕烧录失败：$subbed" }
+            else { Write-Host ("  字幕烧录版 {0}（{1:N1} MB）" -f $subbed, ((Get-Item -LiteralPath $subbed).Length / 1MB)) }
+        }
+    }
 } finally {
     if ($synth) { $synth.Dispose() }
     if (-not $KeepFrames) { Remove-Item -LiteralPath $framesDir -Recurse -Force -ErrorAction SilentlyContinue }

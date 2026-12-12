@@ -22,7 +22,8 @@ param(
     [switch]$FabuModel,
     [switch]$NoWait,
     [switch]$NoLedger,
-    [switch]$Narrate
+    [switch]$Narrate,
+    [switch]$BurnSubtitles
 )
 
 $ErrorActionPreference = 'Continue'
@@ -356,7 +357,7 @@ function Render-Cover([string]$artifact) {
     }
 }
 
-function Render-Preview([string]$artifact, [switch]$Narrate) {
+function Render-Preview([string]$artifact, [switch]$Narrate, [switch]$BurnSubtitles) {
     $taskDir = Split-Path -Parent $artifact
     $storyScript = Join-Path $PSScriptRoot 'render-storyboard.ps1'
     $j04 = Join-Path $taskDir '04-jiaoben.md'
@@ -364,6 +365,7 @@ function Render-Preview([string]$artifact, [switch]$Narrate) {
         $storyMp4 = Join-Path $taskDir $(if ($Narrate) { '06-storyboard-voice.mp4' } else { '06-storyboard.mp4' })
         $storyArgs = @('-NoProfile', '-File', $storyScript, '-TaskDir', $taskDir, '-Output', $storyMp4)
         if ($Narrate) { $storyArgs += '-Narrate' }
+        if ($BurnSubtitles) { $storyArgs += '-BurnSubtitles' }
         & pwsh @storyArgs
         if ($LASTEXITCODE -eq 0 -and (Test-Path $storyMp4)) {
             Write-Host ("    分镜预览片 {0}（{1:N1} MB）" -f $storyMp4, ((Get-Item $storyMp4).Length / 1MB))
@@ -372,7 +374,9 @@ function Render-Preview([string]$artifact, [switch]$Narrate) {
         if ($Narrate) {
             Write-Host '    旁白版失败，退回静音分镜'
             $storyMp4 = Join-Path $taskDir '06-storyboard.mp4'
-            & pwsh -NoProfile -File $storyScript -TaskDir $taskDir -Output $storyMp4
+            $silentArgs = @('-NoProfile', '-File', $storyScript, '-TaskDir', $taskDir, '-Output', $storyMp4)
+            if ($BurnSubtitles) { $silentArgs += '-BurnSubtitles' }
+            & pwsh @silentArgs
             if ($LASTEXITCODE -eq 0 -and (Test-Path $storyMp4)) {
                 Write-Host ("    分镜预览片 {0}（{1:N1} MB）" -f $storyMp4, ((Get-Item $storyMp4).Length / 1MB))
                 return
@@ -461,7 +465,7 @@ foreach ($stage in $Stages) {
                 Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
             }
             if ($gateC -ne 'FAIL') { Render-Cover $outFile }
-            if ($stage -eq 'jianji' -and $gateC -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate }
+            if ($stage -eq 'jianji' -and $gateC -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate -BurnSubtitles:$BurnSubtitles }
             if ($def.needConfirm -and -not $NoWait) {
                 Write-Host ''
                 Write-Host ("!! 人工确认点：{0}。看过产出后再继续下一阶段。" -f $def.name)
@@ -503,7 +507,7 @@ foreach ($stage in $Stages) {
             } else {
                 Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
             }
-            if ($gate -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate }
+            if ($gate -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate -BurnSubtitles:$BurnSubtitles }
             if ($def.needConfirm -and -not $NoWait) {
                 Write-Host ''
                 Write-Host ("!! 人工确认点：{0}。看过产出后再继续下一阶段。" -f $def.name)
@@ -694,7 +698,7 @@ foreach ($stage in $Stages) {
                 Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
             }
             if ($stage -eq 'fengmain' -and $gate -ne 'FAIL') { Render-Cover $outFile }
-            if ($stage -eq 'jianji' -and $gate -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate }
+            if ($stage -eq 'jianji' -and $gate -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate -BurnSubtitles:$BurnSubtitles }
             if ($stage -eq 'fabu' -and $gate -ne 'FAIL') { Render-PublishPackage $outFile }
         } else {
             Write-Host "    没有拿到正文，看日志: $logFile"

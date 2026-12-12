@@ -54,17 +54,23 @@ $publishWindow = ''
 $m = [regex]::Match($f07Text, '首发时间[：:]?\s*(\d{4}[^\r\n]+)')
 if ($m.Success) { $publishWindow = $m.Groups[1].Value.Trim() }
 
+$voiceSubbed = Join-Path $taskPath '06-storyboard-voice-subbed.mp4'
 $voice = Join-Path $taskPath '06-storyboard-voice.mp4'
+$silentSubbed = Join-Path $taskPath '06-storyboard-subbed.mp4'
 $silent = Join-Path $taskPath '06-storyboard.mp4'
 $preview = Join-Path $taskPath '06-preview.mp4'
-if ((Test-Path -LiteralPath $voice) -and (Get-Item -LiteralPath $voice).Length -gt 0) {
+if ((Test-Path -LiteralPath $voiceSubbed) -and (Get-Item -LiteralPath $voiceSubbed).Length -gt 0) {
+    $video = $voiceSubbed; $videoKind = '中文旁白分镜动画（字幕烧录）'
+} elseif ((Test-Path -LiteralPath $voice) -and (Get-Item -LiteralPath $voice).Length -gt 0) {
     $video = $voice; $videoKind = '中文旁白分镜动画'
+} elseif ((Test-Path -LiteralPath $silentSubbed) -and (Get-Item -LiteralPath $silentSubbed).Length -gt 0) {
+    $video = $silentSubbed; $videoKind = '静音分镜动画（字幕烧录）'
 } elseif ((Test-Path -LiteralPath $silent) -and (Get-Item -LiteralPath $silent).Length -gt 0) {
     $video = $silent; $videoKind = '静音分镜动画'
 } elseif ((Test-Path -LiteralPath $preview) -and (Get-Item -LiteralPath $preview).Length -gt 0) {
     $video = $preview; $videoKind = '封面动态预览'
 } else {
-    Write-Warning '没有可打包的视频（06-storyboard-voice.mp4 / 06-storyboard.mp4 / 06-preview.mp4 均不存在），跳过发布包'
+    Write-Warning '没有可打包的视频（06-storyboard-voice-subbed.mp4 / 06-storyboard-voice.mp4 / 06-storyboard-subbed.mp4 / 06-storyboard.mp4 / 06-preview.mp4 均不存在），跳过发布包'
     return
 }
 
@@ -75,6 +81,7 @@ if (-not (Test-Path -LiteralPath $cover)) {
 }
 
 $base = [IO.Path]::GetFileNameWithoutExtension($video)
+$base = $base -replace '-subbed$', ''
 $srt = Join-Path $taskPath ($base + '.srt')
 if (-not (Test-Path -LiteralPath $srt)) {
     $srt = ''

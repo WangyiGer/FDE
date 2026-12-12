@@ -55,9 +55,10 @@ pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md
 pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id>
 pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id> -Narrate   # 中文旁白版 → 06-storyboard-voice.mp4
 pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id> -MediaDir .\tasks\<id>\media   # 有实拍/外部片段时优先用片段
+pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id> -MediaDir .\tasks\<id>\media -BurnSubtitles   # 片段模式烧录 SRT → *-subbed.mp4
 pwsh -File .\scripts\render-video.ps1 -Cover .\tasks\<id>\05-cover.png   # 只出 8 秒封面预览
 
-> 片段约定：`tasks\<id>\media\SN-01.mp4`、`SN-02.mp4`…；也接受 `shot-01.mp4`、`01.mp4`。有片段的镜按 04 时长裁剪/循环，没片段的镜继续用信息卡；片段原声默认丢弃，由旁白轨或静音轨统一出声。
+> 片段约定：`tasks\<id>\media\SN-01.mp4`、`SN-02.mp4`…；也接受 `shot-01.mp4`、`01.mp4`。有片段的镜按 04 时长裁剪/循环，没片段的镜继续用信息卡；片段原声默认丢弃，由旁白轨或静音轨统一出声。`-BurnSubtitles` 只对含外部片段的成片生效，信息卡本身已有字幕，自动跳过烧录。
 
 # 2d. 发布包（07 过闸后 run-task 自动出；也可单独重建）
 pwsh -File .\scripts\build-publish-package.ps1 -TaskDir .\tasks\<id>
