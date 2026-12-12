@@ -1,5 +1,20 @@
 # 变更记录
 
+## 0.3.3 — 2026-12-13 凌晨（验收复核 + 看板最终版）
+
+### 变更
+
+- **新增 `scripts/verify-acceptance.ps1`**：一条命令复核真实任务 `FDE-REAL-20261212-002` 的六段产物、逐段闸门、账本最终记录（gate=PASS 且 ≥3★）、11 个回归用例、看板产物与运行时；退出码 0/1，共 24 项检查。
+- **看板加"最终版"标记**：`build-dashboard.ps1` 按（任务,阶段）取最后一条记录为最终版，跳过备注"被 #N 取代"的过渡版；表格新增状态列，筛选 chip 新增"只看最终版"（27 最终 / 48 历史）。
+- **修正看板里的旧路径**：评分命令从 `tools\rate-run.ps1` 改回 `scripts\rate-run.ps1`。
+- **清理遗留计划任务**：删除 `FDE Stage Run`、`FDE Stage Run 07`、`FDE Real Run` 三个带未来触发器的任务。23:55 曾被 `FDE Stage Run` 自动触发跑了一次 DEMO-005 剪辑（记录 #75），已在账本标注"误触发"留审计。
+
+### 验证
+
+- `verify-acceptance.ps1`：通过 24 项，失败 0 项。
+- `selftest.ps1`：13 项全过。
+- 看板无头检查：scriptSyntax PASS、markupIntegrity PASS、consoleErrors 0；点击"只看最终版"后表格 27 行。
+
 ## 0.3.2 — 2026-12-12 深夜（标题合规 + 05 脚本化）
 
 ### 变更

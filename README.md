@@ -17,8 +17,9 @@
 │  └─ 角色能力训练清单.md  待补训练材料清单
 ├─ scripts/                可执行脚本（全部按脚本位置自解析路径，不写死盘符）
 │  ├─ start-team.ps1       拉起 Ollama + Gateway + 校验 + 列 Agent
-│  ├─ run-task.ps1         8 阶段流水线（含 06/07 脚本生成分支）
+│  ├─ run-task.ps1         8 阶段流水线（含 05/06/07 脚本生成分支）
 │  ├─ check-artifact.ps1   结构闸门（按阶段硬校验，退出码 0/1）
+│  ├─ verify-acceptance.ps1 真实任务验收复核（产物+闸门+账本+回归+看板）
 │  ├─ runlog.ps1           runs.jsonl 读写（被下面两个脚本引用）
 │  ├─ rate-run.ps1         评分 / 备忘 / 补录
 │  ├─ build-dashboard.ps1   生成看板
@@ -57,7 +58,12 @@ pwsh -File .\scripts\rate-run.ps1 -Action memo
 # 5. 刷新看板并发布
 pwsh -File .\scripts\build-dashboard.ps1
 Set-Location .\dashboard; lark-cli apps +deploy --file-path ./index.html --app-id app_17kt2p02fb3
+
+# 6. 验收复核（产物齐全、逐段过闸、账本有最终版且 ≥3★、11 个回归用例、看板、运行时）
+pwsh -File .\scripts\verify-acceptance.ps1
 ```
+
+> 长任务用计划任务拉起时，**不要留未来的触发器**：建任务时把 `/st` 设成已过去的时刻（如 `/sc once /st 00:00 /sd 2000-01-01`），只靠 `schtasks /run` 手动触发，跑完 `schtasks /delete /tn "<任务名>" /f`。否则到点会自动复跑并往账本写脏记录。
 
 ## 工程约定
 

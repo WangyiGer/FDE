@@ -22,6 +22,20 @@ if (Test-Path $runsFile) {
         try { $runs += ($line | ConvertFrom-Json) } catch { }
     }
 }
+
+# ---------- 标记每个（任务,阶段）的最终版 ----------
+# 同一阶段可能因重跑留下多条记录，只有最后一条（且备注未被“被 #N 取代”）算最终版。
+$finalIds = @{}
+foreach ($r in $runs) {
+    if ($r.note -match '被 #\d+ 取代') { continue }
+    $key = "$($r.taskId)|$($r.stage)"
+    if (-not $finalIds.ContainsKey($key) -or [int]$r.id -gt [int]$finalIds[$key]) { $finalIds[$key] = [int]$r.id }
+}
+foreach ($r in $runs) {
+    $isFinal = ($finalIds["$($r.taskId)|$($r.stage)"] -eq [int]$r.id)
+    $r | Add-Member -NotePropertyName isFinal -NotePropertyValue $isFinal -Force
+}
+
 $runsJson = ConvertTo-Json -InputObject @($runs) -Depth 6 -Compress
 if ($runsJson -eq 'null') { $runsJson = '[]' }
 
