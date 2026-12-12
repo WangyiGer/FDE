@@ -72,6 +72,8 @@ $ctx 任务 $TaskId：把这条口播稿拆成一张分段表，给下游当依�
 | 段号 | 原文摘句 | 作用 | 建议时长 | 情绪/风险 |
 要求：
 - 8-11 行，段号从 1 连续编号；
+- **原稿每个自然段都要单独占一行，按原稿顺序，不许合并、不许跳过**；"第三层/最后一层"这种段落不许漏；
+- **必须覆盖到原稿最后一段（结尾那句），不许停在中间**；结尾段单独占一行；
 - "原文摘句"必须逐字取自口播稿，不许改写、不许自己编；
 - "作用"写这段在干什么（抛问题/给结论/举例子/给行动指令）；
 - "建议时长"给秒数，合计不超过 60 秒；
@@ -81,7 +83,7 @@ $ctx 任务 $TaskId：把这条口播稿拆成一张分段表，给下游当依�
 结构判断：一句话说这条稿子是什么结构（问题-结论-案例-行动 之类）。
 "@
         }
-        'cehua'    { "$ctx 任务 $TaskId：只做一套可落地口播方案（V1），不要出多套、不要另起主题。$prevBlock 必须包含：主题 / 目标人群 / 前3秒钩子原句 / 结构提纲（分段+每段作用）/ 预估时长（只给秒数区间）/ 与原稿差异点。每条判断后标来源：『原稿第X段』或『拆解报告第X条』。输入里没有的数字一律写『待采集』，禁止写百分比提升、禁止写播放量/涨粉/转化率估值、禁止声称已写入表格或已发布。末尾附『自检』三行：数字来源 / 未执行动作 / 超出输入的推断。" }
+        'cehua'    { "$ctx 任务 $TaskId：只做一套可落地口播方案（V1），不要出多套、不要另起主题。$prevBlock 必须包含：主题 / 目标人群 / 前3秒钩子原句 / 结构提纲（分段+每段作用+每段时长）/ 预估时长 / 与原稿差异点。提纲每段 4-8 秒，合计 45-60 秒；预估时长必须等于每段时长逐段相加，不许另给一个拍脑袋的数。每条判断后标来源：『原稿第X段』或『拆解报告第X条』。输入里没有的数字一律写『待采集』，禁止写百分比提升、禁止写播放量/涨粉/转化率估值、禁止声称已写入表格或已发布。末尾附『自检』三行：数字来源 / 未执行动作 / 超出输入的推断。" }
         'jiaoben'  {
 @"
 $ctx 任务 $TaskId：把上一阶段方案变成可拍的分镜脚本。$prevBlock
@@ -89,6 +91,7 @@ $ctx 任务 $TaskId：把上一阶段方案变成可拍的分镜脚本。$prevBl
 1) 一张 Markdown 表，表头必须一字不差：| 镜号 | 景别 | 画面 | 动作 | 口播 | 字幕 | 时长 |
    共 8-12 个镜头，每镜 3-8 秒，合计不超过 60 秒，镜号从 1 连续编。
    镜头顺序必须和上一阶段的结构提纲一致，一段对应一到两镜，不许调换顺序。
+   **第一镜必须是上一阶段的钩子原句（前 3 秒），照抄不改**；上一阶段没写钩子，才允许用提纲首段。
    口播列只能写上一阶段方案里有的句子（可压缩语气词，不许加新内容）；上一阶段没写号召动作，就不要加号召镜头。
    不许自己编"评论区扣字/扫码/二维码/私信/领取/点关注"这类导流动作，导流留到发布阶段做。
    口播列写要念的原句，字幕列写屏幕上的短句（不超过 12 字）。
@@ -480,6 +483,29 @@ foreach ($stage in $Stages) {
                         $body = ($body.Trim() + "`r`n" + ($idx -join "`r`n"))
                     }
                 }
+                # 预估时长改成提纲逐段相加：模型给的数经常和提纲对不上
+                $durVals = @()
+                foreach ($d in [regex]::Matches($body, '[（(]\s*(\d+(?:\.\d+)?)\s*(?:s|S|秒)\s*[）)]')) { $durVals += [double]$d.Groups[1].Value }
+                if ($durVals.Count -eq 0) {
+                    foreach ($row in [regex]::Matches($body, '(?m)^\|\s*\d+\s*\|[^\r\n]*')) {
+                        $cells = $row.Value -split '\|'
+                        if ($cells.Count -ge 5) { $d = [regex]::Match($cells[4], '(\d+(?:\.\d+)?)'); if ($d.Success) { $durVals += [double]$d.Groups[1].Value } }
+                    }
+                }
+                if ($durVals.Count -eq 0) {
+                    foreach ($line in ($body -split "`r?`n")) {
+                        if ($line -match '^\s*\d+\.' -and $line -match '\|\s*(\d+(?:\.\d+)?)\s*秒') { $durVals += [double]$Matches[1] }
+                    }
+                }
+                if ($durVals.Count -gt 0) {
+                    $durSum = ($durVals | Measure-Object -Sum).Sum
+                    if ($durSum -gt 0) {
+                        $newEst = "**预估时长**：" + [int]$durSum + " 秒（按提纲逐段相加）"
+                        $estRe = [regex]'预估时长[^\r\n]*'
+                        if ($body -match '预估时长') { $body = $estRe.Replace($body, $newEst, 1) }
+                        else { $body = ($body.Trim() + "`r`n" + $newEst) }
+                    }
+                }
             }
         }
         if ($body) {
@@ -506,6 +532,13 @@ foreach ($stage in $Stages) {
                 Write-Host '    结构闸门：'
                 $refArg = @()
                 if ($prev -and (Test-Path $prev)) { $refArg = @('-Ref', $prev) }
+                # 02 的上游是原始口播稿（没有 01 采集时），用它核对"结尾有没有拆到"
+                if ($stage -eq 'wenan' -and -not $refArg -and $InputFile -and (Test-Path $InputFile)) { $refArg = @('-Ref', $InputFile) }
+                # 04 同时核对 02 原文与 03 策划：有的数字只在 02 里（如"九十天"）
+                if ($stage -eq 'jiaoben') {
+                    $j02 = Join-Path $taskDir '02-wenan.md'
+                    if (Test-Path $j02) { $refArg += @('-Ref2', $j02) }
+                }
                 pwsh -NoProfile -File $gateScript -Stage $stage -Path $outFile @refArg 2>&1 | ForEach-Object { Write-Host ("      " + $_) }
                 $gate = if ($LASTEXITCODE -eq 0) { 'PASS' } else { 'FAIL' }
                 if ($gate -eq 'FAIL') {

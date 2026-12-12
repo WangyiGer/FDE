@@ -19,6 +19,9 @@ Run-Case '04 合规分镜应通过' 'jiaoben' (Join-Path $fx '04-good.md') (Join
 Run-Case '04 自编导流应拦下' 'jiaoben' (Join-Path $fx '04-bad-cta.md') (Join-Path $fx '03-ref.md') 1
 Run-Case '03 缺来源标注应拦下' 'cehua' (Join-Path $fx '03-bad-nosource.md') '' 1
 Run-Case '03 有来源标注应通过' 'cehua' (Join-Path $fx '03-ref.md') '' 0
+Run-Case '02 没拆到结尾应拦下' 'wenan' (Join-Path $fx '02-bad-tail.md') (Join-Path $fx '02-source.md') 1
+Run-Case '02 覆盖结尾应通过' 'wenan' (Join-Path $fx '02-good-coverage.md') (Join-Path $fx '02-source.md') 0
+Run-Case '03 预估时长与提纲不一致应拦下' 'cehua' (Join-Path $fx '03-dur-mismatch.md') '' 1
 
 if ($bad -gt 0) { Write-Host "回归失败 $bad 项" -ForegroundColor Red; exit 1 }
 Write-Host '回归全部通过' -ForegroundColor Green

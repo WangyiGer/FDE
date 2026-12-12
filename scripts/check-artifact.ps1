@@ -10,7 +10,8 @@
 param(
     [Parameter(Mandatory = $true)][ValidateSet('caiji','wenan','cehua','jiaoben','fengmain','jianji','fabu','all')][string]$Stage,
     [Parameter(Mandatory = $true)][string]$Path,
-    [string]$Ref = ''   # 上一阶段产出：用来核对数字有没有出处
+    [string]$Ref = '',   # 上一阶段产出：用来核对数字有没有出处
+    [string]$Ref2 = ''  # 再上一阶段（04 需要同时看 02 原文和 03 策划）
 )
 
 $ErrorActionPreference = 'Continue'
@@ -20,6 +21,18 @@ function Fail([string]$msg) { Write-Host ("  [FAIL] " + $msg) -ForegroundColor R
 function Pass([string]$msg) { Write-Host ("  [ ok ] " + $msg) -ForegroundColor Green }
 
 function Read-Text([string]$file) { if (Test-Path $file) { return (Get-Content $file -Raw) } else { return $null } }
+
+# 阿拉伯数字 → 中文数字（1-99），用于核对"九十天"和"90天"是不是同一件事
+function To-CnNum([int]$n) {
+    if ($n -lt 10) { return [string]('一二三四五六七八九'[$n - 1]) }
+    if ($n -lt 20) { if ($n -eq 10) { return '十' } return '十' + [string]('一二三四五六七八九'[$n - 11]) }
+    if ($n -lt 100) {
+        $t = [string]('一二三四五六七八九'[[math]::Floor($n / 10) - 1])
+        $u = if ($n % 10 -eq 0) { '' } else { [string]('一二三四五六七八九'[($n % 10) - 1]) }
+        return $t + '十' + $u
+    }
+    return [string]$n
+}
 
 function Check-Caiji([string]$file) {
     $t = Read-Text $file
@@ -43,6 +56,35 @@ function Check-CeHua([string]$file) {
     if ($missing.Count -gt 0) { Fail ("缺要素：" + ($missing -join '、')) } else { Pass '六要素齐全' }
     $marks = ([regex]::Matches($t, '『[^』]+』')).Count
     if ($marks -lt 3) { Fail "来源标注只有 $marks 处（要求 ≥3）" } else { Pass "来源标注 $marks 处" }
+    # 预估时长必须等于提纲逐段相加，别拍脑袋给个和提纲对不上的数
+    $est = [regex]::Match($t, '预估时长[^\d]{0,8}(\d+(?:\.\d+)?)\s*秒')
+    $durs = [regex]::Matches($t, '[（(]\s*(\d+(?:\.\d+)?)\s*(?:s|S|秒)\s*[）)]')
+    $sum = 0.0
+    $durVals = @()
+    foreach ($d in [regex]::Matches($t, '[（(]\s*(\d+(?:\.\d+)?)\s*(?:s|S|秒)\s*[）)]')) { $durVals += [double]$d.Groups[1].Value }
+    if ($durVals.Count -eq 0) {
+        # 提纲写成表格时，时长在第 4 列（3s / 5 秒）
+        foreach ($row in [regex]::Matches($t, '(?m)^\|\s*\d+\s*\|[^\r\n]*')) {
+            $cells = $row.Value -split '\|'
+            if ($cells.Count -ge 5) {
+                $d = [regex]::Match($cells[4], '(\d+(?:\.\d+)?)')
+                if ($d.Success) { $durVals += [double]$d.Groups[1].Value }
+            }
+        }
+    }
+    if ($durVals.Count -eq 0) {
+        # 提纲写成编号行：1. xxx | 12秒 | ...
+        foreach ($line in ($t -split "`r?`n")) {
+            if ($line -match '^\s*\d+\.' -and $line -match '\|\s*(\d+(?:\.\d+)?)\s*秒') { $durVals += [double]$Matches[1] }
+        }
+    }
+    if ($durVals.Count -gt 0) { $sum = ($durVals | Measure-Object -Sum).Sum }
+    if ($est.Success -and $sum -gt 0) {
+        $e = [double]$est.Groups[1].Value
+        $tol = [math]::Max(3, 0.1 * $sum)
+        if ([math]::Abs($e - $sum) -gt $tol) { Fail "预估时长 ${e}s 与提纲逐段相加 ${sum}s 相差超过容差（±$([math]::Round($tol,1))s）" }
+        else { Pass "预估时长与提纲一致（${sum}s）" }
+    }
     if ($t -match '\d+\s*%') {
         if ($t -match '待采集') { Pass '出现百分比但同时有待采集，需人工核' } else { Fail '出现百分比且无待采集标注' }
     }
@@ -64,6 +106,16 @@ function Check-JiaoBen([string]$file) {
     $secs = 0
     foreach ($m in [regex]::Matches($t, '(?m)^\|\s*\d+\s*\|.*\|\s*(\d+(?:\.\d+)?)\s*(?:s|S|秒)?\s*\|')) { $secs += [double]$m.Groups[1].Value }
     if ($secs -le 0) { Fail '无法从表格读出时长' } elseif ($secs -gt 60) { Fail "合计时长 ${secs}s 超过 60s" } else { Pass "合计时长 ${secs}s" }
+    # 单镜不超过 8 秒：一个镜头挂 12-15 秒，观众早划走了
+    $longShots = @()
+    foreach ($row in [regex]::Matches($t, '(?m)^\|\s*\d+\s*\|[^\r\n]*')) {
+        $cells = $row.Value -split '\|'
+        if ($cells.Count -ge 8) {
+            $d = [regex]::Match($cells[7], '(\d+(?:\.\d+)?)')
+            if ($d.Success -and [double]$d.Groups[1].Value -gt 8) { $longShots += ("第" + ([regex]::Match($row.Value, '^\|\s*(\d+)').Groups[1].Value) + "镜 " + $d.Groups[1].Value + "s") }
+        }
+    }
+    if ($longShots.Count -gt 0) { Fail ("有单镜超过 8 秒：" + ($longShots -join '、')) } else { Pass '单镜时长都在 8 秒以内' }
     # 5. 台词对账必须和表里一致（模型经常报错数）
     $rec = [regex]::Match($t, '台词对账：?[^\n]*口播\s*(\d+)\s*句[^\n]*字幕\s*(\d+)\s*条[^\n]*合计\s*(\d+(?:\.\d+)?)\s*秒')
     if ($rec.Success) {
@@ -75,6 +127,7 @@ function Check-JiaoBen([string]$file) {
     # 6. 口播里的数字必须有出处（上一阶段方案里出现过）
     if ($Ref -and (Test-Path $Ref)) {
         $refText = Get-Content $Ref -Raw
+        if ($Ref2 -and (Test-Path $Ref2)) { $refText += "`r`n" + (Get-Content $Ref2 -Raw) }
         # "第10段"里的 10 是段号，不是数据，先剔掉，免得把编的数字蒙混过去
         $refText = [regex]::Replace($refText, '第\s*\d+\s*段', '')
         # 提纲行首的 "10. " 也只是序号，不是数据
@@ -88,7 +141,12 @@ function Check-JiaoBen([string]$file) {
             foreach ($num in [regex]::Matches($spoken, '\d+(\.\d+)?(?=[\s万亿%+秒天个块年人镜道条门])')) {
                 $v = $num.Value
                 if ([double]$v -eq $shotNo) { continue }   # 镜号不是数据
-                if ($refText -notmatch [regex]::Escape($v)) { $bad += "$v（第 $shotNo 镜）" }
+                $found = $refText -match [regex]::Escape($v)
+                if (-not $found -and $v -match '^\d{1,2}$') {
+                    # 上游写"九十天"，口播写"90 天"，换算成中文再比一次
+                    if ($refText -match [regex]::Escape((To-CnNum ([int]$v)))) { $found = $true }
+                }
+                if (-not $found) { $bad += "$v（第 $shotNo 镜）" }
             }
         }
         if ($bad.Count -gt 0) { Fail ("口播里有上一阶段没有的数字：" + (($bad | Select-Object -Unique) -join '、')) } else { Pass '口播数字都能在上游找到' }
@@ -104,6 +162,18 @@ function Check-JiaoBen([string]$file) {
             }
         }
         if ($fakeCta.Count -gt 0) { Fail ("口播出现上游没有的导流动作：" + (($fakeCta | Select-Object -Unique) -join '、')) } else { Pass '口播没有凭空新增的导流动作' }
+        # 8. 第一镜必须是钩子：短视频前 3 秒不抛钩子，后面全白拍
+        $hookM = [regex]::Match($refText, '钩子原句[：:]\s*([^\r\n]+)')
+        if ($hookM.Success) {
+            $hookN = [regex]::Replace($hookM.Groups[1].Value, '[^\p{L}\p{N}]', '').ToLower()
+            $firstRow = [regex]::Match($t, '(?m)^\|\s*1\s*\|[^\r\n]*')
+            if ($firstRow.Success) {
+                $fc = $firstRow.Value -split '\|'
+                $firstSpoken = if ($fc.Count -ge 7) { [regex]::Replace($fc[5], '[^\p{L}\p{N}]', '').ToLower() } else { '' }
+                $head = if ($hookN.Length -ge 10) { $hookN.Substring(0, 10) } else { $hookN }
+                if ($firstSpoken -notmatch [regex]::Escape($head)) { Fail '第一镜没有用上游钩子句（前 3 秒抓不住人）' } else { Pass '第一镜用了钩子句' }
+            }
+        }
     }
 }
 
@@ -234,6 +304,28 @@ foreach ($s in $stages) {
                 if ($t -notmatch '钩子判断') { Fail '缺"钩子判断"一行' } else { Pass '钩子判断在' }
                 if ($t -notmatch '结构判断') { Fail '缺"结构判断"一行' } else { Pass '结构判断在' }
                 if ($t.Length -lt 700) { Fail "正文只有 $($t.Length) 字节，拆解太薄" } else { Pass "正文 $($t.Length) 字节" }
+                # 结尾必须覆盖：原稿最后 12 个字要在产出里出现，防止拆到一半就停
+                if ($Ref -and (Test-Path $Ref)) {
+                    $norm = { param($s) ($s -replace '[^\p{L}\p{N}]', '').ToLower() }
+                    $refN = & $norm (Get-Content $Ref -Raw)
+                    if ($refN.Length -ge 12) {
+                        $tail = $refN.Substring($refN.Length - 12)
+                        if ((& $norm $t) -notmatch [regex]::Escape($tail)) { Fail '结尾段没进表：原稿最后一句在产出里找不到' } else { Pass '结尾段已覆盖' }
+                    }
+                    # 逐段覆盖：每个自然段都要有对应行，不能只拆前几段就跳结论
+                    $paras = (Get-Content $Ref -Raw) -split "`r?`n" | Where-Object { $_.Trim().Length -ge 20 -and $_ -notmatch '^\s*(#|>|-|\||！|【)' }
+                    if ($paras.Count -ge 4) {
+                        $outN = & $norm $t
+                        $hit = 0
+                        foreach ($p in $paras) {
+                            $pn = & $norm $p
+                            if ($pn.Length -ge 10) { $head = $pn.Substring(0, 10); if ($outN.Contains($head)) { $hit++ } }
+                            elseif ($outN.Contains($pn)) { $hit++ }
+                        }
+                        $ratio = $hit / $paras.Count
+                        if ($ratio -lt 0.9) { Fail ("只覆盖 $hit/$($paras.Count) 个自然段（要求 ≥90%），有整段被跳过") } else { Pass "自然段覆盖 $hit/$($paras.Count)" }
+                    }
+                }
             }
         }
         'cehua'    { Check-CeHua $file }
