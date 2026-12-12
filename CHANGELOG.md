@@ -11,6 +11,7 @@
 - **07 标签参数化**：去掉「行政转项目」等旧域标签，改 FDE/AI 落地主题；第二候选标题优先用副标题。
 - **探针数字归一**：`1 万` 与材料里的「一万个」视为同一事实，不再误判无来源。
 - **闸门回归 fixture**：`scripts/tests/test-gates.ps1` + 4 个 fixture（合规分镜、自编导流、缺来源、有来源），已接进 `selftest.ps1` 第 4b 项。
+- **运行时守护**：`scripts/watchdog.ps1`，健康静默、异常才重启 Gateway/Ollama，流水线在跑时跳过；计划任务 `FDE Watchdog` 每 15 分钟经 `D:\develop\fde-watchdog.vbs` 隐藏运行，日志 `data/watchdog.log`。
 
 ### 修复
 
