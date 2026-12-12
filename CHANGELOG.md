@@ -4,13 +4,13 @@
 
 ### 变更
 
-- **新增 `scripts/verify-backup.ps1`**：对备份目录与源目录逐文件 SHA256 比对，不创建临时目录；支持 `-Quick -Sample 100` 抽查；日志 `D:\FDE-data\backup-verify.log`，退出码 0/1/2。
+- **新增 `scripts/verify-backup.ps1`**：先比对源/备份文件清单（源有备份无、备份有源无），再逐文件 SHA256；不创建临时目录；支持 `-Quick -Sample 100` 抽查；日志 `D:\FDE-data\backup-verify.log`，退出码 0/1/2。
 - **文档同步**：`scripts/README.md`、运维手册备份节补充校验命令。
 
 ### 验证
 
-- 全量校验：1644 个文件，`missing=0`、`diff=0`。
-- 快速抽查：100 个文件，`missing=0`、`diff=0`。
+- 全量校验：1645 个文件，`missingInBackup=0`、`extraInBackup=0`、`diff=0`。
+- 快速抽查：100 个文件，`missingInBackup=0`、`extraInBackup=0`、`diff=0`。
 
 ## 0.4.1 — 2026-12-13 02:35（E 盘带病运行保护）
 
