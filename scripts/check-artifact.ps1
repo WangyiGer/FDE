@@ -186,6 +186,9 @@ function Check-FengMian([string]$file) {
     if ($t -notmatch 'FDE') { Fail '没有出现 FDE（品牌词必须大写出现）' } else { Pass 'FDE 已出现' }
     $title = ($t -split "`n" | Where-Object { $_ -match '主标题' } | Select-Object -First 1)
     if ($title -and $title.Length -gt 40) { Fail "主标题过长（$($title.Length) 字），封面放不下" } else { Pass '主标题长度合理' }
+    # 标题不许用"抢/白捡/免费/稳赚"这类诱导词，封面是承诺位
+    $titleText = if ($title -match '[:：]\s*(.*)$') { $Matches[1] } else { '' }
+    if ($titleText -match '白捡|抢|免费|稳赚|月入|第一|最|保证|零门槛') { Fail "主标题用了诱导/承诺词：$titleText" } else { Pass '主标题没有诱导词' }
 }
 
 function Check-JianJi([string]$file) {
@@ -260,6 +263,18 @@ function Check-FaBu([string]$file) {
     }
     if ($orderOk) { Pass '五段标题齐全且顺序正确' }
     if ($t.Length -lt 400) { Fail "正文只有 $($t.Length) 字节，发布计划不可能这么短" } else { Pass "正文 $($t.Length) 字节" }
+    # 标题同样不许用诱导/承诺词（它继承 05 的封面文案）
+    $titleBlock = [regex]::Match($t, '## 标题与封面文案([\s\S]*?)## 话题标签')
+    if ($titleBlock.Success) {
+        $badTitles = @()
+        foreach ($line in ($titleBlock.Groups[1].Value -split "`r?`n")) {
+            if ($line -match '^\s*-\s*(.+?)（') {
+                $v = $Matches[1]
+                if ($v -match '白捡|抢|免费|稳赚|月入|第一|最|保证|零门槛') { $badTitles += $v }
+            }
+        }
+        if ($badTitles.Count -gt 0) { Fail ("标题用了诱导/承诺词：" + ($badTitles -join '、')) } else { Pass '标题没有诱导词' }
+    }
     if ($t -match '已创建|已发布|已上传|已同步') { Fail '声称已执行发布动作（未获人工批准不许）' } else { Pass '没有声称已发布' }
     # 日期与星期必须对得上（模型经常写"12月15日 周四"，其实是周二）
     $dateChecks = @(

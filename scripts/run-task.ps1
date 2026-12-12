@@ -17,7 +17,8 @@ param(
     [string[]]$Stages = @('wenan'),
     [string]$Model = 'local/qwen3-4b-32k',
     [string]$InputFile = '',
-    [switch]$JianJiModel,
+    [switch]$FengMainModel,
+[switch]$JianJiModel,
     [switch]$FabuModel,
     [switch]$NoWait
 )
@@ -112,7 +113,8 @@ $ctx 任务 $TaskId：给这条视频做封面文案与视觉方案。$prevBlock
 只输出下面 6 行，一行一项，不要解释、不要列备选、不要反问：
 主标题：不超过 14 字，必须含 FDE（大写），必须写成"先做什么/练什么"这类动作主张
   反例（不许出现）："FDE 行政转码""FDE 高效学习""FDE 实战引擎"——这些是标签，不是主张
-副标题：不超过 18 字，给一个具体收益，不许复述主标题
+  禁用词：抢 / 白捡 / 免费 / 稳赚 / 月入 / 第一 / 最 / 保证 / 零门槛；封面不承诺收益
+副标题：不超过 18 字，给一个具体收益，不许复述主标题；同样不许用上面的禁用词
 构图：一句话，写清主体位置 + 留白方向 + 是否有人物
 配色：主色（给 hex）+ 背景色（给 hex），深色系优先
 字体层级：主标字号/字重，副标字号/字重
@@ -318,6 +320,28 @@ function Build-Fabu([string]$coverFile, [string]$taskId) {
     return $sb.ToString().Trim()
 }
 
+# 05 默认走脚本生成：4B 在网关上下文膨胀后反复 HTTP 500，封面只需 6 个字段，
+# 标题从 03 策划主题派生，视觉参数按品牌规范固定；需要模型参与时加 -FengMainModel。
+function Build-FengMain([string]$planFile, [string]$taskId) {
+    $t = ''
+    if ($planFile -and (Test-Path $planFile)) { $t = Get-Content $planFile -Raw }
+    if (-not $t) { return '' }
+    $main = 'FDE 先练真实项目'
+    if ($t -match '需求') { $main = 'FDE 先练需求翻译' }
+    elseif ($t -match '面试') { $main = 'FDE 先练面试表达' }
+    elseif ($t -match '交付') { $main = 'FDE 先练交付拆解' }
+    elseif ($t -match '岗位') { $main = 'FDE 先看岗位要求' }
+    $lines = @(
+        "主标题：$main",
+        '副标题：练完能讲清需求',
+        '构图：人物右侧三分线，左侧大面积留白放标题，背景深色虚化',
+        '配色：主色 #F5C451，背景色 #0B1220',
+        '字体层级：主标 64px 特粗，副标 28px 常规',
+        '标题位置：左下'
+    )
+    return ($lines -join "`r`n")
+}
+
 foreach ($stage in $Stages) {
     if (-not $stageDefs.Contains($stage)) { Write-Host "跳过未知阶段: $stage"; continue }
     $def = $stageDefs[$stage]
@@ -344,6 +368,41 @@ foreach ($stage in $Stages) {
     $sourceText = ''
     if ($prev -and (Test-Path $prev)) { $sourceText += (Get-Content $prev -Raw) + "`n" }
     if ($InputFile -and (Test-Path $InputFile)) { $sourceText += (Get-Content $InputFile -Raw) }
+
+    # 05 默认走脚本生成：只产 6 个字段，避免网关上下文膨胀导致 HTTP 500
+    if ($stage -eq 'fengmain' -and -not $FengMainModel) {
+        $builtCover = Build-FengMain $prev $TaskId
+        if (-not $builtCover) {
+            Write-Host '    05 脚本生成失败：上游没有 03 策划，退回模型'
+        }
+        else {
+            Write-Host '[05] 封面设计 -> 脚本生成（按 03 策划与封面规则）'
+            $headerC = "# $TaskId · $($def.n) $($def.name)（脚本生成）`r`n`r`n> 按 03 策划主题确定性生成 · 生成于 $(Get-Date -Format 'yyyy-MM-dd HH:mm')`r`n`r`n"
+            [IO.File]::WriteAllText($outFile, ($headerC + $builtCover), (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host ("    产出 {0}（{1} 字节）" -f $outFile, (Get-Item $outFile).Length)
+            $risksC = Test-ArtifactRisk $outFile $sourceText
+            $riskC = [IO.Path]::ChangeExtension($outFile, '.risk.txt')
+            if (Test-Path $riskC) { Remove-Item -LiteralPath $riskC -Force -ErrorAction SilentlyContinue }
+            if ($risksC.Count -gt 0) { foreach ($r in $risksC) { Write-Host ('    ⚠ ' + $r) }; [IO.File]::WriteAllText($riskC, (($risksC -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false))) }
+            $gateC = 'n/a'
+            $gateScriptC = Join-Path $PSScriptRoot 'check-artifact.ps1'
+            if (Test-Path $gateScriptC) {
+                Write-Host '    结构闸门：'
+                pwsh -NoProfile -File $gateScriptC -Stage 'fengmain' -Path $outFile 2>&1 | ForEach-Object { Write-Host ('      ' + $_) }
+                $gateC = if ($LASTEXITCODE -eq 0) { 'PASS' } else { 'FAIL' }
+                if ($gateC -eq 'FAIL') { [IO.File]::WriteAllText([IO.Path]::ChangeExtension($outFile, '.gate.txt'), "结构闸门未通过（fengmain）：见运行输出`r`n", (New-Object System.Text.UTF8Encoding($false))) }
+            }
+            $summary += [pscustomobject]@{ Stage = $stage; Agent = 'script'; Output = $outFile; Seconds = 0; Ok = $true; Risks = $risksC.Count; Gate = $gateC }
+            $recC = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent 'script' -Model 'none' -Seconds 0 -Bytes (Get-Item $outFile).Length -Risks $risksC.Count -Gate $gateC -Path $outFile
+            Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recC)
+            if ($def.needConfirm -and -not $NoWait) {
+                Write-Host ''
+                Write-Host ("!! 人工确认点：{0}。看过产出后再继续下一阶段。" -f $def.name)
+                Write-Host ''
+            }
+            continue
+        }
+    }
 
     # 06 默认走脚本生成（4B 在这一段反复失败）：结构由分镜表决定，模型不参与
     if ($stage -eq 'jianji' -and -not $JianJiModel) {
@@ -511,8 +570,10 @@ foreach ($stage in $Stages) {
         if ($body) {
             # 报错文本不能当产出：超时、限流、模型不存在、上下文超限都要判失败
             if ($body -match 'Request timed out|timed out|rate limit|Unknown model|context length|HTTP (4|5)\d\d|Gateway not reachable|ECONNREFUSED|connection closed|not reachable|network connection error|LLM request failed|Agent run failed|request failed|provider internal error') {
-                [IO.File]::WriteAllText($outFile, ("# $TaskId · $($def.n) $($def.name)（$($def.agent)）`r`n`r`n> 执行失败，下面不是产出：`r`n`r`n" + $body), (New-Object System.Text.UTF8Encoding($false)))
-                Write-Host ("    执行失败（{0}s），原文见 {1}" -f [int]$sw.Elapsed.TotalSeconds, $outFile)
+                # 失败原文写独立文件，不覆盖上一版可用产出，避免下游拿报错当正文
+                $failFile = $outFile + '.failed.md'
+                [IO.File]::WriteAllText($failFile, ("# $TaskId · $($def.n) $($def.name)（$($def.agent)）`r`n`r`n> 执行失败，下面不是产出：`r`n`r`n" + $body), (New-Object System.Text.UTF8Encoding($false)))
+                Write-Host ("    执行失败（{0}s），原文见 {1}；上一版产出保留" -f [int]$sw.Elapsed.TotalSeconds, $failFile)
                 $summary += [pscustomobject]@{ Stage = $stage; Agent = $def.agent; Output = '(失败)'; Seconds = [int]$sw.Elapsed.TotalSeconds; Ok = $false; Risks = 0; Gate = 'n/a' }
                 continue
             }
