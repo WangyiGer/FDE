@@ -11,7 +11,7 @@
 | `selftest.ps1` | 目录/语法/账本/闸门/看板/运行时自检 | `pwsh -File .\scripts\selftest.ps1` |
 | `clean.ps1` | 按保留策略归档日志、清空 `_scratch` | `pwsh -File .\scripts\clean.ps1 -WhatIf` |
 | `watchdog.ps1` | 守护 Gateway/Ollama，流水线在跑时不重启 | `pwsh -File .\scripts\watchdog.ps1 -DryRun` |
-| `backup-project.ps1` | 项目文件镜像到 `D:\FDE-data\backup-current`，流水线在跑时跳过 | `pwsh -File .\scripts\backup-project.ps1 -DryRun` |
+| `backup-project.ps1` | 项目文件镜像到 `D:\FDE-data\backup-current`，排除 Agent 运行期记忆与日志，流水线在跑时跳过 | `pwsh -File .\scripts\backup-project.ps1 -DryRun` |
 | `verify-backup.ps1` | 先比对源/备份文件清单，再逐文件 SHA256；不建临时目录 | `pwsh -File .\scripts\verify-backup.ps1 -Quick` |
 | `restore-project.ps1` | 从备份恢复到指定目录，默认拒绝覆盖非空目录；可恢复后跑静态自检 | `pwsh -File .\scripts\restore-project.ps1 -Target <目录> -RunSelftest` |
 | `render-cover.ps1` | 读 05 封面方案，离屏渲染 1080x1920 PNG | `pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md` |

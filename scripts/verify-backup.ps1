@@ -27,10 +27,16 @@ $sourceFiles = Get-ChildItem $Source -Recurse -File -ErrorAction SilentlyContinu
     Where-Object {
         $_.FullName -notmatch '\\_scratch\\' -and
         $_.FullName -notmatch '\\archive\\logs\\' -and
+        $_.FullName -notmatch '\\workspace-[^\\]+\\memory\\' -and
+        $_.Name -ne 'DREAMS.md' -and
         $_.Extension -notin @('.log', '.tmp') -and
         $_.Name -notlike '~*'
     }
-$backupFiles = Get-ChildItem $Backup -Recurse -File -ErrorAction SilentlyContinue
+$backupFiles = Get-ChildItem $Backup -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.FullName -notmatch '\\workspace-[^\\]+\\memory\\' -and
+        $_.Name -ne 'DREAMS.md'
+    }
 
 $srcMap = @{}; $bakMap = @{}
 foreach ($f in $sourceFiles) { $rel = $f.FullName.Substring($Source.Length + 1); $srcMap[$rel.ToLower()] = $f }

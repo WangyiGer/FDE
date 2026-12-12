@@ -46,10 +46,16 @@ if ($DryRun) {
 if (-not (Test-Path $Destination)) { New-Item -ItemType Directory $Destination -Force | Out-Null }
 
 $excludeDirs = @('_scratch', (Join-Path $root 'archive\logs'))
+# Agent 运行期记忆（memory/、DREAMS.md）由 Gateway 持续写入，备份时排除，避免边写边复制造成“源/备份不一致”
+Get-ChildItem $root -Directory -Filter 'workspace-*' -ErrorAction SilentlyContinue | ForEach-Object {
+    $mem = Join-Path $_.FullName 'memory'
+    if (Test-Path $mem) { $excludeDirs += $mem }
+}
 $rcArgs = @(
     $root, $Destination, '/MIR', '/COPY:DAT', '/DCOPY:T', '/R:1', '/W:2',
-    '/XD', $excludeDirs[0], $excludeDirs[1],
-    '/XF', '*.log', '*.tmp', '~*',
+    '/XD'
+) + $excludeDirs + @(
+    '/XF', '*.log', 'DREAMS.md', '*.tmp', '~*',
     '/NFL', '/NDL', '/NP'
 )
 
@@ -64,7 +70,7 @@ if ($code -ge 8) {
 }
 
 $srcCount = (Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -notmatch '\\_scratch\\' -and $_.FullName -notmatch '\\archive\\logs\\' -and $_.Extension -notin @('.log', '.tmp') }).Count
+    Where-Object { $_.FullName -notmatch '\\_scratch\\' -and $_.FullName -notmatch '\\archive\\logs\\' -and $_.FullName -notmatch '\\workspace-[^\\]+\\memory\\' -and $_.Name -ne 'DREAMS.md' -and $_.Extension -notin @('.log', '.tmp') }).Count
 $dstCount = (Get-ChildItem $Destination -Recurse -File -ErrorAction SilentlyContinue).Count
 $dstSize = [math]::Round(((Get-ChildItem $Destination -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB), 1)
 
