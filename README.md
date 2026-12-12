@@ -98,5 +98,5 @@ pwsh -File .\scripts\backup-project.ps1
 - 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**11 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截。
 - 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图和 48 秒/9 镜分镜动画（`06-storyboard.mp4`），但还没有接入实拍素材的完整成片；平台 API 发布未接。
 - 质量数据见 `data/runs.jsonl`（**75 条**）与看板。
-- **远端仓库**：`https://github.com/WangyiGer/FDE`（private），`master` 跟踪 `origin/master`；`config/`、`workspace-*/`、`reference/` 等敏感目录不入库。
+- **远端仓库**：`https://github.com/WangyiGer/FDE`（private）；本机 `origin` 用 SSH `git@github.com:WangyiGer/FDE.git`，`master` 跟踪 `origin/master`；`config/`、`workspace-*/`、`reference/` 等敏感目录不入库。
 - **看板**新增“运行环境”快照（E 盘健康/剩余、D 盘备份时效、ffmpeg、Git 远端）；`.github/workflows/ci.yml` 在 `windows-latest` 跑静态自检。
