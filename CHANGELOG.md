@@ -1,5 +1,18 @@
 # 变更记录
 
+## 0.4.1 — 2026-12-13 02:35（E 盘带病运行保护）
+
+### 变更
+
+- **新增 `scripts/backup-project.ps1`**：把 `E:\FDE` 用 `robocopy /MIR` 镜像到 `D:\FDE-data\backup-current`，排除 `_scratch`、`archive\logs`、`*.log`；检测到 `run-task.ps1` 正在跑时跳过（退出码 2），日志写 `D:\FDE-data\backup.log`。
+- **新增计划任务 `FDE Backup`**：每 6 小时经 `D:\develop\fde-backup.vbs` 隐藏窗口运行；可 `schtasks /delete /tn "FDE Backup" /f` 停用。
+- **文档同步**：README 常用命令、运维手册备份节、团队总览风险节、迁移记录均补充项目级备份说明。
+
+### 验证
+
+- 首次镜像：1644 个文件 / 40.1 MB，34 秒，`robocopy=1`。
+- 计划任务立即触发：增量 0.4 秒，`LastTaskResult=0`，日志 `D:\FDE-data\backup.log` 记录 source/backup 文件数一致。
+
 ## 0.4.0 — 2026-12-13 02:30（迁至 E:\FDE）
 
 ### 变更

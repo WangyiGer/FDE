@@ -62,6 +62,9 @@ Set-Location .\dashboard; lark-cli apps +deploy --file-path ./index.html --app-i
 
 # 6. 验收复核（产物齐全、逐段过闸、账本有最终版且 ≥3★、11 个回归用例、看板、运行时）
 pwsh -File .\scripts\verify-acceptance.ps1
+
+# 7. 项目文件镜像到 D 盘（计划任务 FDE Backup 每 6 小时自动跑）
+pwsh -File .\scripts\backup-project.ps1
 ```
 
 > 长任务用计划任务拉起时，**不要留未来的触发器**：建任务时把 `/st` 设成已过去的时刻（如 `/sc once /st 00:00 /sd 2000-01-01`），只靠 `schtasks /run` 手动触发，跑完 `schtasks /delete /tn "<任务名>" /f`。否则到点会自动复跑并往账本写脏记录。
