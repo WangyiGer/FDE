@@ -15,8 +15,9 @@ param(
     [string]$Output = '',
     [string]$Ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe',
     [switch]$Narrate,
+    [switch]$NoFitNarration,
     [string]$Voice = 'Microsoft Huihui Desktop',
-    [int]$Rate = 3,
+    [int]$Rate = 6,
     [int]$Volume = 100,
     [string]$MediaDir = '',
     [switch]$ForceCards,
@@ -85,6 +86,17 @@ function Get-WavDuration([string]$path, [string]$ffmpeg) {
         return ([double]$m.Groups[1].Value * 3600 + [double]$m.Groups[2].Value * 60 + [double]$m.Groups[3].Value)
     }
     return 0
+}
+
+function Get-AtempoChain([double]$speed) {
+    if ($speed -le 1.001) { return '' }
+    $parts = @()
+    while ($speed -gt 2.0) {
+        $parts += 'atempo=2.0'
+        $speed = $speed / 2.0
+    }
+    $parts += ('atempo={0:0.###}' -f $speed)
+    return ($parts -join ',')
 }
 
 function ConvertTo-SrtTime([double]$seconds) {
@@ -263,12 +275,32 @@ try {
             $synth.SetOutputToNull()
             $audioSec = Get-WavDuration $wav $Ffmpeg
             if ($audioSec -gt 0) {
-                $renderSec = [math]::Max([double]$shot.Seconds, [math]::Round($audioSec + 0.4, 1))
+                if (-not $NoFitNarration) {
+                    $target = [math]::Max(1.0, [double]$shot.Seconds - 0.2)
+                    $fitSpeed = 1.0
+                    if ($audioSec -gt $target) {
+                        $fitSpeed = $audioSec / $target
+                        $chain = Get-AtempoChain $fitSpeed
+                        $fitWav = Join-Path $framesDir ("shot-{0:D2}-fit.wav" -f $i)
+                        & $Ffmpeg -y -hide_banner -loglevel error -i $wav -filter:a $chain -ar 48000 -ac 2 $fitWav
+                        if ($LASTEXITCODE -ne 0) { throw ("第 {0} 镜旁白压缩失败" -f $i) }
+                        $wav = $fitWav
+                        $audioSec = Get-WavDuration $wav $Ffmpeg
+                    }
+                    $renderSec = [double]$shot.Seconds
+                    if ($fitSpeed -gt 1.001) {
+                        Write-Host ("  旁白 SN {0:D2}：压缩 {1:N2}x，画面按 {2:N1}s" -f $i, $fitSpeed, $renderSec)
+                    } else {
+                        Write-Host ("  旁白 SN {0:D2}：{1:N1}s（画面按 {2:N1}s）" -f $i, $audioSec, $renderSec)
+                    }
+                } else {
+                    $renderSec = [math]::Max([double]$shot.Seconds, [math]::Round($audioSec + 0.4, 1))
+                    Write-Host ("  旁白 SN {0:D2}：{1:N1}s（画面按 {2:N1}s，未压缩）" -f $i, $audioSec, $renderSec)
+                }
                 $shot.RenderSeconds = $renderSec
             }
             $shot | Add-Member -NotePropertyName AudioSeconds -NotePropertyValue $audioSec -Force
             $shot | Add-Member -NotePropertyName WavPath -NotePropertyValue $wav -Force
-            Write-Host ("  旁白 SN {0:D2}：{1:N1}s（画面按 {2:N1}s）" -f $i, $audioSec, $renderSec)
         }
         New-ShotCard $shot $i $shots.Count (Join-Path $framesDir ("shot-{0:D2}.png" -f $i))
     }

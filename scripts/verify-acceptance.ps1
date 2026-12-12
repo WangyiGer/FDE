@@ -97,6 +97,10 @@ Check '分镜动画已生成（>100 KB）' ((Test-Path $story) -and ((Get-Item $
 Check '旁白分镜已生成（>100 KB）' ((Test-Path $voice) -and ((Get-Item $voice).Length -gt 102400)) $voice
 $voiceProbe = if (Test-Path $voice) { (& 'D:\develop\ffmpeg\ffmpeg.exe' -hide_banner -i $voice 2>&1 | Out-String) } else { '' }
 Check '旁白分镜为 30fps' ($voiceProbe -match '30 fps') '30 fps'
+$voiceSec = 0.0
+$vm = [regex]::Match($voiceProbe, 'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)')
+if ($vm.Success) { $voiceSec = [double]$vm.Groups[1].Value * 3600 + [double]$vm.Groups[2].Value * 60 + [double]$vm.Groups[3].Value }
+Check '旁白分镜不超过 49 秒' ($voiceSec -gt 0 -and $voiceSec -le 49.0) ("{0:N2}s" -f $voiceSec)
 $voiceSrt = Join-Path $taskDir '06-storyboard-voice.srt'
 Check '旁白字幕已生成（>300 B）' ((Test-Path $voiceSrt) -and ((Get-Item $voiceSrt).Length -gt 300)) $voiceSrt
 $pkgDir = Join-Path $taskDir 'publish'
