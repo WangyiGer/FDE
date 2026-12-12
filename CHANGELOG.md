@@ -1,5 +1,16 @@
 # 变更记录
 
+## 0.5.0 — 2026-12-13 03:28（验收覆盖媒体产物）
+
+### 变更
+
+- `verify-acceptance.ps1` 新增 3 项媒体检查：`05-cover.png` >10 KB、`06-storyboard.mp4` >100 KB、`D:\develop\ffmpeg\ffmpeg.exe` 可用；验收从 24 项扩到 **27 项**。
+- `docs/真实端到端验收报告.md` 增加“媒体产物”一节与检查项说明。
+
+### 验证
+
+- `verify-acceptance.ps1 -SkipRuntime`：25/25；含运行时 27/27，失败 0。
+
 ## 0.4.9 — 2026-12-13 03:22（06 分镜动画）
 
 ### 变更

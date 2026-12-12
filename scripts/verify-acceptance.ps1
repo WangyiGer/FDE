@@ -86,6 +86,16 @@ Write-Host '== 4. 闸门回归 =='
 $outTests = & pwsh -NoProfile -File $tests 2>&1
 Check '11 个 fixture 全过' ($LASTEXITCODE -eq 0) ($outTests | Select-Object -Last 1)
 
+# 4b. 媒体产物
+Write-Host ''
+Write-Host '== 4b. 媒体产物 =='
+$cover = Join-Path $taskDir '05-cover.png'
+$story = Join-Path $taskDir '06-storyboard.mp4'
+Check '封面图已生成（>10 KB）' ((Test-Path $cover) -and ((Get-Item $cover).Length -gt 10240)) $cover
+Check '分镜动画已生成（>100 KB）' ((Test-Path $story) -and ((Get-Item $story).Length -gt 102400)) $story
+$ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe'
+Check 'ffmpeg 可用' (Test-Path $ffmpeg) $ffmpeg
+
 # 5. 看板产物
 Write-Host ''
 Write-Host '== 5. 看板 =='
