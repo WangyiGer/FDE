@@ -21,6 +21,7 @@ param(
     [string]$MediaDir = '',
     [switch]$ForceCards,
     [switch]$BurnSubtitles,
+    [int]$Fps = 30,
     [switch]$KeepFrames
 )
 
@@ -28,6 +29,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $taskPath = (Resolve-Path -LiteralPath $TaskDir).Path
+if ($Fps -notin @(24, 25, 30)) { throw 'Fps 只支持 24/25/30' }
 $j04 = Join-Path $taskPath '04-jiaoben.md'
 $cover = Join-Path $taskPath '05-cover.png'
 if (-not (Test-Path -LiteralPath $j04)) { throw "找不到 04 分镜表：$j04" }
@@ -96,9 +98,9 @@ function ConvertTo-SrtTime([double]$seconds) {
     return ("{0:D2}:{1:D2}:{2:D2},{3:D3}" -f $h, $m, $s, $ms)
 }
 
-function New-VideoSegment([string]$source, [double]$seconds, [string]$out, [string]$ffmpeg, [switch]$Still) {
+function New-VideoSegment([string]$source, [double]$seconds, [string]$out, [string]$ffmpeg, [int]$fps, [switch]$Still) {
     $dur = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.###}', $seconds)
-    $vf = 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=25'
+    $vf = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=$fps"
     $ffArgs = @('-y', '-hide_banner', '-loglevel', 'error')
     if ($Still) { $ffArgs += @('-loop', '1', '-i', $source, '-t', $dur) }
     else { $ffArgs += @('-stream_loop', '-1', '-i', $source, '-t', $dur) }
@@ -299,7 +301,7 @@ try {
         $segLines = New-Object System.Collections.Generic.List[string]
         if ($titleImage) {
             $titleSeg = Join-Path $framesDir 'seg-title.mp4'
-            New-VideoSegment $titleImage 2 $titleSeg $Ffmpeg -Still
+            New-VideoSegment $titleImage 2 $titleSeg $Ffmpeg $Fps -Still
             $segLines.Add("file '$titleSeg'")
         }
         foreach ($shot in $shots) {
@@ -307,10 +309,10 @@ try {
             $clip = if ($mediaPath -and -not $ForceCards) { Find-ShotClip $mediaPath $shot.No } else { '' }
             $seg = Join-Path $framesDir ("seg-{0:D2}.mp4" -f $shot.No)
             if ($clip) {
-                New-VideoSegment $clip $shot.RenderSeconds $seg $Ffmpeg
+                New-VideoSegment $clip $shot.RenderSeconds $seg $Ffmpeg $Fps
                 Write-Host ("  SN {0:D2} 用片段 {1}" -f $shot.No, (Split-Path -Leaf $clip))
             } else {
-                New-VideoSegment $card $shot.RenderSeconds $seg $Ffmpeg -Still
+                New-VideoSegment $card $shot.RenderSeconds $seg $Ffmpeg $Fps -Still
             }
             $segLines.Add("file '$seg'")
         }
@@ -371,7 +373,7 @@ try {
 
     # 5. ffmpeg 合成
     $ffArgs = @('-y', '-f', 'concat', '-safe', '0', '-i', $listPath) + $audioInput + @(
-        '-t', "$total", '-r', '25',
+        '-t', "$total", '-r', "$Fps",
         '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '160k',
         '-movflags', '+faststart', '-shortest',

@@ -13,6 +13,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Cover,
     [string]$Output = '',
     [int]$Seconds = 8,
+    [int]$Fps = 30,
     [string]$Ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe'
 )
 
@@ -20,6 +21,7 @@ $ErrorActionPreference = 'Stop'
 
 if (-not (Test-Path -LiteralPath $Cover)) { throw "封面图不存在：$Cover" }
 if ($Seconds -lt 3 -or $Seconds -gt 30) { throw "Seconds 必须在 3-30 之间" }
+if ($Fps -notin @(24, 25, 30)) { throw 'Fps 只支持 24/25/30' }
 
 if (-not $Output) {
     $Output = Join-Path (Split-Path -Parent $Cover) '06-preview.mp4'
@@ -30,7 +32,7 @@ if (-not (Test-Path -LiteralPath $Ffmpeg)) {
     if ($cmd) { $Ffmpeg = $cmd.Source } else { throw '找不到 ffmpeg：请把 ffmpeg.exe 放到 D:\develop\ffmpeg\ 或加入 PATH' }
 }
 
-$fps = 25
+$fps = $Fps
 $frames = $Seconds * $fps
 $zoomMax = 1.12
 $rate = ($zoomMax - 1) / $frames
