@@ -73,5 +73,7 @@ Set-Location .\dashboard; lark-cli apps +deploy --file-path ./index.html --app-i
 
 - 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。
 - 流水线 01–07 已跑通；06 剪辑、07 发布改为按上游表格/规则**脚本生成**，闸门稳定 PASS。
-- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。
+- **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，记录 #38–#48；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
+- 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（4 个 fixture），`selftest.ps1` 第 4b 项自动跑。
+- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key；无真出片、无平台 API 发布。
 - 质量数据见 `data/runs.jsonl` 与看板；最近一轮记录 36 条、已评 30 条。

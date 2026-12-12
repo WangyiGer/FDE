@@ -18,7 +18,7 @@ foreach ($d in 'docs','scripts','data','dashboard','tasks') {
 
 Write-Host "== 2. 脚本语法 =="
 $parserErrors = 0
-Get-ChildItem (Join-Path $root 'scripts') -Filter '*.ps1' | ForEach-Object {
+Get-ChildItem (Join-Path $root 'scripts') -Recurse -Filter '*.ps1' | ForEach-Object {
     $errs = $null
     [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs) | Out-Null
     if ($errs) { Bad ("语法错误：" + $_.Name + " -> " + ($errs[0].Message)); $parserErrors++ }
@@ -56,6 +56,13 @@ foreach ($pair in @(@{s='jianji';f='06-jianji.md';r='04-jiaoben.md'}, @{s='fabu'
     & pwsh @args *> $null
     if ($LASTEXITCODE -eq 0) { Ok ("$($lastTask.Name)/$($pair.f) 过闸") } else { Bad ("$($lastTask.Name)/$($pair.f) 闸门未过") }
 }
+
+Write-Host "== 4b. 闸门回归 fixture =="
+$gateTest = Join-Path $root 'scripts\tests\test-gates.ps1'
+if (Test-Path $gateTest) {
+    & pwsh -NoProfile -File $gateTest *> $null
+    if ($LASTEXITCODE -eq 0) { Ok '闸门 fixture 回归通过' } else { Bad '闸门 fixture 回归失败（跑 scripts\tests\test-gates.ps1 看详情）' }
+} else { Write-Host '  [skip] 还没建 scripts/tests/test-gates.ps1' }
 
 Write-Host "== 5. 看板产物 =="
 $idx = Join-Path $root 'dashboard\index.html'

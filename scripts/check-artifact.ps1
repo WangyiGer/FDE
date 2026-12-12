@@ -92,6 +92,18 @@ function Check-JiaoBen([string]$file) {
             }
         }
         if ($bad.Count -gt 0) { Fail ("口播里有上一阶段没有的数字：" + (($bad | Select-Object -Unique) -join '、')) } else { Pass '口播数字都能在上游找到' }
+        # 7. 口播里不许凭空长出来 CTA（评论区/扫码/领取等），上游没有就是编的
+        $ctaWords = @('评论区','扣字','扣1','扫码','二维码','私信','主页','进群','加微','领取','点关注','点击链接')
+        $fakeCta = @()
+        $rowsSpoken = [regex]::Matches($t, '(?m)^\|\s*\d+\s*\|[^\n]*')
+        foreach ($line in $rowsSpoken) {
+            $cols2 = $line.Value -split '\|'
+            $spoken2 = if ($cols2.Count -ge 7) { $cols2[5] } else { '' }
+            foreach ($w in $ctaWords) {
+                if ($spoken2 -match [regex]::Escape($w) -and $refText -notmatch [regex]::Escape($w)) { $fakeCta += "$w（第 $([regex]::Match($line.Value,'^\|\s*(\d+)\s*\|').Groups[1].Value) 镜）" }
+            }
+        }
+        if ($fakeCta.Count -gt 0) { Fail ("口播出现上游没有的导流动作：" + (($fakeCta | Select-Object -Unique) -join '、')) } else { Pass '口播没有凭空新增的导流动作' }
     }
 }
 

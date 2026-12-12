@@ -10,6 +10,7 @@
 | `build-dashboard.ps1` | 生成 `dashboard/index.html` | `pwsh -File .\scripts\build-dashboard.ps1` |
 | `selftest.ps1` | 目录/语法/账本/闸门/看板/运行时自检 | `pwsh -File .\scripts\selftest.ps1` |
 | `clean.ps1` | 按保留策略归档日志、清空 `_scratch` | `pwsh -File .\scripts\clean.ps1 -WhatIf` |
+| `tests\test-gates.ps1` | 闸门回归（4 个 fixture，退出码 0/1 断言） | `pwsh -File .\scripts\tests\test-gates.ps1` |
 
 以下三个是迁移工具，保留原说明。
 

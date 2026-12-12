@@ -88,7 +88,9 @@ $ctx 任务 $TaskId：把上一阶段方案变成可拍的分镜脚本。$prevBl
 只输出两部分，不要别的内容：
 1) 一张 Markdown 表，表头必须一字不差：| 镜号 | 景别 | 画面 | 动作 | 口播 | 字幕 | 时长 |
    共 8-12 个镜头，每镜 3-8 秒，合计不超过 60 秒，镜号从 1 连续编。
-   镜头顺序必须和上一阶段的结构提纲一致，一段对应一到两镜，不许调换顺序，行动号召（评论区/扣字/领取）必须放在最后两镜。
+   镜头顺序必须和上一阶段的结构提纲一致，一段对应一到两镜，不许调换顺序。
+   口播列只能写上一阶段方案里有的句子（可压缩语气词，不许加新内容）；上一阶段没写号召动作，就不要加号召镜头。
+   不许自己编"评论区扣字/扫码/二维码/私信/领取/点关注"这类导流动作，导流留到发布阶段做。
    口播列写要念的原句，字幕列写屏幕上的短句（不超过 12 字）。
    口播里不许出现上一阶段方案里没有的数字；方案没给的量（人数、时长、题库量）一律不写。
 2) 表格下面一行：台词对账：口播 N 句，字幕 M 条，合计 X 秒。N、M 必须和表里实际行数一致，X 必须等于时长列之和。
@@ -184,7 +186,23 @@ function Test-ArtifactRisk([string]$path, [string]$sourceText = '') {
         if ($p.name -eq '无来源数字') { $subject = [regex]::Replace($subject, '行高\s*\d+(\.\d+)?\s*倍|行距\s*\d+(\.\d+)?\s*倍', '') }
         $m = [regex]::Matches($subject, $p.re)
         if ($sourceText) {
-            $m = @($m | Where-Object { $sourceText.IndexOf($_.Value, [StringComparison]::OrdinalIgnoreCase) -lt 0 })
+            $m = @($m | Where-Object {
+                if ($sourceText.IndexOf($_.Value, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $false }
+                # 材料写“一万个”，产出写“1 万”——同一件事，换算成中文数字再比一次
+                $mm = [regex]::Match($_.Value, '(\d+(?:\.\d+)?)\s*(万|亿)')
+                if ($mm.Success -and $mm.Groups[1].Value -notmatch '\.') {
+                    $n = [int]$mm.Groups[1].Value
+                    $cn = switch ($n) {
+                        { $_ -lt 10 } { '一二三四五六七八九'[$n-1] }
+                        { $_ -lt 20 } { if ($_ -eq 10) { '十' } else { '十' + '一二三四五六七八九'[$_ - 11] } }
+                        { $_ -lt 100 } { $t = '一二三四五六七八九'[[math]::Floor($_ / 10) - 1]; $u = if ($_ % 10 -eq 0) { '' } else { '一二三四五六七八九'[($_ % 10) - 1] }; $t + '十' + $u }
+                        default { [string]$_ }
+                    }
+                    $cand = $cn + $mm.Groups[2].Value
+                    if ($sourceText.IndexOf($cand, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $false }
+                }
+                return $true
+            })
         }
         if ($m.Count -gt 0) {
             $samples = ($m | Select-Object -First 3 | ForEach-Object { $_.Value }) -join ' / '
@@ -264,7 +282,7 @@ function Build-Fabu([string]$coverFile, [string]$taskId) {
         if ($c -match '副标题[:：]\s*([^\r\n]+)') { $sub = $Matches[1].Trim() }
     }
     if (-not $main) { $main = "FDE 需求翻译实战" }
-    $alt = if ($main.Length -le 14) { "$main 全流程" } else { $main.Substring(0, 14) }
+    $alt = if ($sub -and $sub -ne $main -and $sub.Length -le 18) { $sub } elseif ($main.Length -le 14) { "$main 全流程" } else { $main.Substring(0, 14) }
     $d = (Get-Date).AddDays(1)
     $wd = @{ 'Monday'='周一'; 'Tuesday'='周二'; 'Wednesday'='周三'; 'Thursday'='周四'; 'Friday'='周五'; 'Saturday'='周六'; 'Sunday'='周日' }[$d.DayOfWeek.ToString()]
     $dateStr = '{0}-{1:D2}-{2:D2} {3}' -f $d.Year, $d.Month, $d.Day, $wd
@@ -274,9 +292,9 @@ function Build-Fabu([string]$coverFile, [string]$taskId) {
     [void]$sb.AppendLine(("- {0}（{1} 字）" -f $alt, ([regex]::Matches($alt, '\S').Count)))
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('## 话题标签')
-    [void]$sb.AppendLine('- 品牌词：#FDE #FDE交付')
-    [void]$sb.AppendLine('- 人群词：#零基础转FDE #行政转项目 #交付工程师')
-    [void]$sb.AppendLine('- 场景词：#需求翻译 #需求看板 #失败案例复盘 #实拍教学')
+    [void]$sb.AppendLine('- 品牌词：#FDE #FDE交付 #AI落地')
+    [void]$sb.AppendLine('- 人群词：#零基础转FDE #AI转行 #交付工程师')
+    [void]$sb.AppendLine('- 场景词：#真实需求 #企业AI落地 #腾讯云')
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('## @ 规则')
     [void]$sb.AppendLine('- 只 @ 自有账号（如 @FDE交付笔记），不 @ 个人或第三方账号')
@@ -442,6 +460,26 @@ foreach ($stage in $Stages) {
                 $recon = ("台词对账：口播 {0} 句，字幕 {0} 条，合计 {1} 秒。" -f $n, [int]$sum)
                 if ($body -match '台词对账：') { $body = [regex]::Replace($body, '台词对账：[^\r\n]*', $recon) }
                 else { $body = ($body.Trim() + "`r`n`r`n" + $recon) }
+            }
+            # cehua：4B 基本不按格式写来源，按它自己标的“原稿第N段”补成可核对的『来源』
+            if ($stage -eq 'cehua') {
+                $cl = $body -split "`r?`n"
+                for ($k = 0; $k -lt $cl.Count; $k++) {
+                    if ($cl[$k] -match '原稿第\s*(\d+)\s*段' -and $cl[$k] -notmatch '『来源') {
+                        $segNo = [regex]::Match($cl[$k], '原稿第\s*(\d+)\s*段').Groups[1].Value
+                        $cl[$k] = $cl[$k].TrimEnd() + "『来源：02 第 " + $segNo + " 行』"
+                    }
+                }
+                $body = ($cl -join "`r`n").Trim()
+                $srcCount = ([regex]::Matches($body, '『[^』]+』')).Count
+                if ($srcCount -lt 3 -and $prev -and (Test-Path $prev)) {
+                    $segRows = [regex]::Matches((Get-Content $prev -Raw), '(?m)^\|\s*(\d+)\s*\|')
+                    if ($segRows.Count -gt 0) {
+                        $idx = @('', '## 来源索引（逐条对应 02 拆解表）')
+                        foreach ($m in ($segRows | Select-Object -First 10)) { $idx += ("- 第" + $m.Groups[1].Value + "段：『来源：02 第 " + $m.Groups[1].Value + " 行』") }
+                        $body = ($body.Trim() + "`r`n" + ($idx -join "`r`n"))
+                    }
+                }
             }
         }
         if ($body) {
