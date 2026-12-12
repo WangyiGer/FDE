@@ -354,6 +354,21 @@ function Render-Cover([string]$artifact) {
     }
 }
 
+function Render-Preview([string]$artifact) {
+    $videoScript = Join-Path $PSScriptRoot 'render-video.ps1'
+    if (-not (Test-Path $videoScript)) { return }
+    $taskDir = Split-Path -Parent $artifact
+    $cover = Join-Path $taskDir '05-cover.png'
+    if (-not (Test-Path $cover)) { return }
+    $mp4 = Join-Path $taskDir '06-preview.mp4'
+    & pwsh -NoProfile -File $videoScript -Cover $cover -Output $mp4
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $mp4)) {
+        Write-Host ("    预览片 {0}（{1:N1} MB）" -f $mp4, ((Get-Item $mp4).Length / 1MB))
+    } else {
+        Write-Host '    预览片渲染失败，剪辑清单仍可用'
+    }
+}
+
 foreach ($stage in $Stages) {
     if (-not $stageDefs.Contains($stage)) { Write-Host "跳过未知阶段: $stage"; continue }
     $def = $stageDefs[$stage]
@@ -408,6 +423,7 @@ foreach ($stage in $Stages) {
             $recC = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent 'script' -Model 'none' -Seconds 0 -Bytes (Get-Item $outFile).Length -Risks $risksC.Count -Gate $gateC -Path $outFile
             Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recC)
             if ($gateC -ne 'FAIL') { Render-Cover $outFile }
+            if ($stage -eq 'jianji' -and $gateC -ne 'FAIL') { Render-Preview $outFile }
             if ($def.needConfirm -and -not $NoWait) {
                 Write-Host ''
                 Write-Host ("!! 人工确认点：{0}。看过产出后再继续下一阶段。" -f $def.name)
@@ -623,6 +639,7 @@ foreach ($stage in $Stages) {
             $recId = Add-RunRecord -TaskId $TaskId -Stage $stage -Agent $def.agent -Model $Model -Seconds ([int]$sw.Elapsed.TotalSeconds) -Bytes (Get-Item $outFile).Length -Risks $risks.Count -Gate $gate -Path $outFile
             Write-Host ("    已记录 #{0}；人工评分：rate-run.ps1 -Action rate -Id {0} -Stars 1-5" -f $recId)
             if ($stage -eq 'fengmain' -and $gate -ne 'FAIL') { Render-Cover $outFile }
+            if ($stage -eq 'jianji' -and $gate -ne 'FAIL') { Render-Preview $outFile }
         } else {
             Write-Host "    没有拿到正文，看日志: $logFile"
             $summary += [pscustomobject]@{ Stage = $stage; Agent = $def.agent; Output = '(空)'; Seconds = [int]$sw.Elapsed.TotalSeconds; Ok = $false; Risks = 0; Gate = 'n/a' }

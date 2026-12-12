@@ -1,5 +1,19 @@
 # 变更记录
 
+## 0.4.8 — 2026-12-13 03:12（06 动态预览片）
+
+### 变更
+
+- **FFmpeg 落地**：从 PyPI `imageio-ffmpeg` wheel 提取 `ffmpeg.exe` 到 `D:\develop\ffmpeg\`（9.0.2 essentials，105 MB），含 libx264/AAC/zoompan/drawtext，不再依赖慢速 GitHub 下载。
+- **新增 `scripts/render-video.ps1`**：05 封面图 → 8 秒 1080x1920 MP4，封面缓慢推近 + 淡入淡出，H.264 + AAC 静音轨，`+faststart`。
+- **`run-task.ps1` 接入预览片**：06 过闸（非 FAIL）且同目录有 `05-cover.png` 时自动生成 `06-preview.mp4`；失败只提示，不影响剪辑清单。
+- 文档同步：README 2c、运维手册流水线节、架构说明技术栈、`scripts/README.md`。
+
+### 验证
+
+- 真实任务 `FDE-REAL-20261212-002` 生成 `06-preview.mp4`：0.6 MB，8.00 秒，1080x1920，H.264 High + AAC stereo，25 fps。
+- 抽帧核对封面标题/配色/版式正常。
+
 ## 0.4.7 — 2026-12-13 03:06（备份排除运行期记忆）
 
 ### 变更

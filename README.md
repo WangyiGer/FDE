@@ -51,6 +51,9 @@ pwsh -File .\scripts\run-task.ps1 -TaskId FDE-20261212-002 -Stages wenan,cehua,j
 # 2b. 手动重渲染封面（run-task 在 05 过闸后会自动出图）
 pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md
 
+# 2c. 06 动态预览片（run-task 在 06 过闸后会自动出片；依赖 D:\develop\ffmpeg\ffmpeg.exe）
+pwsh -File .\scripts\render-video.ps1 -Cover .\tasks\<id>\05-cover.png
+
 # 3. 单独校验某段产出
 pwsh -File .\scripts\check-artifact.ps1 -Stage jianji -Path .\tasks\<id>\06-jianji.md -Ref .\tasks\<id>\04-jiaoben.md
 
@@ -89,5 +92,5 @@ pwsh -File .\scripts\backup-project.ps1
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
 - 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**11 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截。
-- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key；无真出片、无平台 API 发布。
+- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图与 8 秒动态预览片，但还没有按分镜拼素材的完整成片；平台 API 发布未接。
 - 质量数据见 `data/runs.jsonl`（**75 条**）与看板。
