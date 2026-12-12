@@ -1,3 +1,20 @@
+# 脚本目录说明
+
+| 脚本 | 作用 | 常用命令 |
+|---|---|---|
+| `start-team.ps1` | 拉起 Ollama、Gateway，校验配置并列出 9 个 Agent | `pwsh -File .\scripts\start-team.ps1` |
+| `run-task.ps1` | 8 阶段流水线入口（06/07 默认脚本生成） | `pwsh -File .\scripts\run-task.ps1 -TaskId <id> -Stages <阶段>` |
+| `check-artifact.ps1` | 结构闸门，退出码 0/1 | `pwsh -File .\scripts\check-artifact.ps1 -Stage <阶段> -Path <产出>` |
+| `runlog.ps1` | `runs.jsonl` 读写函数（被下面两个引用） | 不单独调用 |
+| `rate-run.ps1` | 评分、备忘、补录 | `pwsh -File .\scripts\rate-run.ps1 -Action list` |
+| `build-dashboard.ps1` | 生成 `dashboard/index.html` | `pwsh -File .\scripts\build-dashboard.ps1` |
+| `selftest.ps1` | 目录/语法/账本/闸门/看板/运行时自检 | `pwsh -File .\scripts\selftest.ps1` |
+| `clean.ps1` | 按保留策略归档日志、清空 `_scratch` | `pwsh -File .\scripts\clean.ps1 -WhatIf` |
+
+以下三个是迁移工具，保留原说明。
+
+---
+
 # 迁移三件套（activate-restored / prepare-runtime / verify-state）
 
 配套手册里"备份 → 恢复 → 激活 → 重建运行时 → 数据验收 → 重建 Gateway"的流程。
