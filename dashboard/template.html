@@ -231,6 +231,11 @@
     <div class="env-grid" id="envGrid"></div>
   </section>
 
+  <section class="panel">
+    <div class="panel-head"><h2>媒体与发布</h2><span class="hint" id="mediaHint">最近任务：封面 / 分镜 / SRT / 发布包</span></div>
+    <div class="env-grid" id="mediaGrid"></div>
+  </section>
+
   <section class="grid-2">
     <div class="panel">
       <div class="panel-head"><h2>阶段质量</h2><span class="hint">条长＝闸门通过率，右侧＝均分 / 运行次数</span></div>
@@ -589,12 +594,38 @@ function renderEnv(){
     </div>`).join('');
 }
 
+/* ===== 媒体与发布 ===== */
+function renderMedia(){
+  const grid = el('mediaGrid');
+  const hint = el('mediaHint');
+  if (!grid) return;
+  const m = META.media || null;
+  if (!m) {
+    if (hint) hint.textContent = '暂无媒体产物';
+    grid.innerHTML = `<div class="env-card warn"><div class="k">媒体链</div><div class="v">无产物</div><div class="f">跑一次 06 后这里会显示</div></div>`;
+    return;
+  }
+  if (hint) hint.textContent = `最近任务：${m.taskId} · ${m.updatedAt}`;
+  const cards = [
+    { k:'旁白分镜', v:`${m.voiceSeconds || 0}s · ${m.voiceFps || '—'}fps`, f:`${m.voiceMB || 0} MB · 06-storyboard-voice.mp4`, cls:(m.voiceSeconds > 0 ? 'ok' : 'warn') },
+    { k:'静音分镜', v:`${m.silentSeconds || 0}s · ${m.silentFps || '—'}fps`, f:`${m.silentMB || 0} MB · 06-storyboard.mp4`, cls:(m.silentSeconds > 0 ? 'ok' : 'warn') },
+    { k:'封面 / 字幕', v:'1080×1920', f:`封面 ${m.coverKB || 0} KB · 字幕 ${m.srtKB || 0} KB`, cls:((m.coverKB > 0 && m.srtKB > 0) ? 'ok' : 'warn') },
+    { k:'发布包', v:`${m.packageMB || 0} MB`, f:'video + cover + SRT + manifest', cls:(m.packageMB > 0 ? 'ok' : 'warn') }
+  ];
+  grid.innerHTML = cards.map(c => `
+    <div class="env-card ${c.cls}">
+      <div class="k">${esc(c.k)}</div>
+      <div class="v" title="${esc(c.v)}">${esc(c.v)}</div>
+      <div class="f" title="${esc(c.f)}">${esc(c.f)}</div>
+    </div>`).join('');
+}
+
 /* ===== 初始化 ===== */
 function init(){
   el('genAt').textContent = '生成于 ' + META.generatedAt;
   el('footNote').textContent = META.footnote;
   renderKpis(); renderStages(); renderDonut(); renderCounts(); renderTable(); renderQueue(); renderBad(); renderTeam();
-  renderTasks(); renderAgents(); renderEnv();
+  renderTasks(); renderAgents(); renderEnv(); renderMedia();
   setView('runs');
 
   const stageSel = el('stageSel');

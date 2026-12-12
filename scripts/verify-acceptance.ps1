@@ -114,6 +114,7 @@ if (Test-Path $dashboard) {
     Check '看板大小合理（>60 KB）' ($len -gt 60000) "$len 字节"
     $html = Get-Content $dashboard -Raw
     Check '看板包含最新记录 #74' ($html -match '"id":\s*74') ''
+    Check '看板包含媒体面板' ($html -match 'id="mediaGrid"') ''
 }
 
 # 6. 运行时（可选）

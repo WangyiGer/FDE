@@ -79,6 +79,49 @@ if ($gitExe) {
     try { $gitRemote = (& $gitExe -C $Root remote get-url origin 2>$null).Trim() } catch { }
 }
 
+function Get-MediaInfo([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $err = (& 'D:\develop\ffmpeg\ffmpeg.exe' -hide_banner -i $path 2>&1 | Out-String)
+    $sec = 0.0
+    $fps = ''
+    $m = [regex]::Match($err, 'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)')
+    if ($m.Success) { $sec = [double]$m.Groups[1].Value * 3600 + [double]$m.Groups[2].Value * 60 + [double]$m.Groups[3].Value }
+    $m = [regex]::Match($err, '(\d+(?:\.\d+)?) fps')
+    if ($m.Success) { $fps = $m.Groups[1].Value }
+    return [pscustomobject]@{ Seconds = [math]::Round($sec, 1); Fps = $fps; MB = [math]::Round((Get-Item -LiteralPath $path).Length / 1MB, 1) }
+}
+
+$media = $null
+$tasksRoot = Join-Path $Root 'tasks'
+if (Test-Path -LiteralPath $tasksRoot) {
+    $mediaTask = Get-ChildItem -LiteralPath $tasksRoot -Directory |
+        Where-Object { (Test-Path (Join-Path $_.FullName '06-storyboard-voice.mp4')) -or (Test-Path (Join-Path $_.FullName '06-storyboard.mp4')) } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($mediaTask) {
+        $taskPath = $mediaTask.FullName
+        $voicePath = Join-Path $taskPath '06-storyboard-voice.mp4'
+        $silentPath = Join-Path $taskPath '06-storyboard.mp4'
+        $coverPath = Join-Path $taskPath '05-cover.png'
+        $srtPath = Join-Path $taskPath '06-storyboard-voice.srt'
+        $zipPath = Join-Path $taskPath ("FDE_{0}_publish.zip" -f $mediaTask.Name)
+        $voiceInfo = Get-MediaInfo $voicePath
+        $silentInfo = Get-MediaInfo $silentPath
+        $media = [ordered]@{
+            taskId        = $mediaTask.Name
+            updatedAt     = $mediaTask.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
+            voiceSeconds  = if ($voiceInfo) { $voiceInfo.Seconds } else { 0 }
+            voiceFps      = if ($voiceInfo) { $voiceInfo.Fps } else { '' }
+            voiceMB       = if ($voiceInfo) { $voiceInfo.MB } else { 0 }
+            silentSeconds = if ($silentInfo) { $silentInfo.Seconds } else { 0 }
+            silentFps     = if ($silentInfo) { $silentInfo.Fps } else { '' }
+            silentMB      = if ($silentInfo) { $silentInfo.MB } else { 0 }
+            coverKB       = if (Test-Path -LiteralPath $coverPath) { [math]::Round((Get-Item $coverPath).Length / 1KB, 1) } else { 0 }
+            srtKB         = if (Test-Path -LiteralPath $srtPath) { [math]::Round((Get-Item $srtPath).Length / 1KB, 1) } else { 0 }
+            packageMB     = if (Test-Path -LiteralPath $zipPath) { [math]::Round((Get-Item $zipPath).Length / 1MB, 1) } else { 0 }
+        }
+    }
+}
+
 $meta = [ordered]@{
     generatedAt = (Get-Date -Format 'yyyy-MM-dd HH:mm')
     footnote    = '数据来自 data/runs.jsonl；评分请用 scripts/rate-run.ps1，改完记录后重跑 scripts/build-dashboard.ps1 刷新本页。'
@@ -102,8 +145,9 @@ $meta = [ordered]@{
         gitCommit      = $gitCommit
         gitRemote      = $gitRemote
     }
+    media       = $media
 }
-$metaJson = ConvertTo-Json -InputObject $meta -Depth 5 -Compress
+$metaJson = ConvertTo-Json -InputObject $meta -Depth 6 -Compress
 
 # ---------- 注入 ----------
 $html = Get-Content -LiteralPath $tmpl -Raw
