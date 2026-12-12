@@ -1,6 +1,6 @@
 # build-dashboard.ps1 — 把运行记录和产出正文灌进模板，生成单文件看板
-# 用法： pwsh -File "D:\FDE-data\root\scripts\build-dashboard.ps1"
-# 产物： D:\FDE-data\root\dashboard\index.html（file:// 直接双击可用，不依赖 fetch）
+# 用法： pwsh -File "E:\FDE\scripts\build-dashboard.ps1"
+# 产物： E:\FDE\dashboard\index.html（file:// 直接双击可用，不依赖 fetch）
 
 param(
     [string]$Root = ''

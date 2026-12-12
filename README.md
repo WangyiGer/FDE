@@ -13,6 +13,7 @@
 │  ├─ 架构说明.md          技术栈与实现细节
 │  ├─ 团队总览.md          交付与验收总览（含历次演练结论）
 │  ├─ 运维手册.md          启动、排障、迁移、改配置规矩
+│  ├─ 运行位置与迁移记录.md 当前项目根、E 盘风险与回滚步骤
 │  ├─ 参考项目清单.md      外部参考仓库分析
 │  └─ 角色能力训练清单.md  待补训练材料清单
 ├─ scripts/                可执行脚本（全部按脚本位置自解析路径，不写死盘符）
@@ -77,9 +78,10 @@ pwsh -File .\scripts\verify-acceptance.ps1
 
 ## 当前状态
 
+- **项目根已迁至 `E:\FDE`**（2026-12-13）：9 个 Agent workspace 已切换并在 Gateway 热加载生效；`D:\FDE-data\root` 保留为回滚备份。E 盘存在坏块与 USB 掉线风险，详见 `docs/运行位置与迁移记录.md`。
 - 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
 - 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**11 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截。
 - 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key；无真出片、无平台 API 发布。
-- 质量数据见 `data/runs.jsonl`（**74 条**）与看板。
+- 质量数据见 `data/runs.jsonl`（**75 条**）与看板。

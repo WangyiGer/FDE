@@ -1,6 +1,6 @@
 # 启动团队（FDE AI 短视频获客数字员工团队）
 # 一键把运行前置条件拉齐：Ollama -> OpenClaw Gateway -> 健康检查 -> 列出 9 个 Agent
-# 用法： pwsh -File "D:\FDE-data\root\scripts\start-team.ps1"
+# 用法： pwsh -File "E:\FDE\scripts\start-team.ps1"
 # 可重复执行，已经在跑的不会重复拉起。
 
 $ErrorActionPreference = 'Continue'
@@ -75,4 +75,4 @@ Write-Host ''
 Write-Host '注意：'
 Write-Host '  - 不要用 openclaw gateway stop --force（会连带杀掉沙箱 Node，导致整台设备离线）'
 Write-Host '  - 设备重连后 Ollama 经常一起掉，重跑本脚本即可'
-Write-Host '  - 运行目录在 D:\FDE-data，E:\FDE 只作档案'
+Write-Host '  - 运行目录在 E:\FDE，D:\FDE-data\root 为回滚备份'

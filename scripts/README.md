@@ -26,16 +26,16 @@
 
 ## 1. activate-restored.cjs — 把归档里的资产还原到真实路径
 
-OpenClaw 的 backup 归档内部是"平台 + 绝对路径分段"的结构，直接解压出来的目录不是真实路径，必须还原并支持根路径重映射（例如源机 `E:\FDE` 在目标机落到 `D:\FDE-data`）。
+OpenClaw 的 backup 归档内部是"平台 + 绝对路径分段"的结构，直接解压出来的目录不是真实路径，必须还原并支持根路径重映射（例如源机 `D:\FDE-data\root` 在目标机落到 `E:\FDE`）。
 
 ```powershell
 # 只看不动：从归档解压到 staging，按映射规划 204 个文件，不覆盖任何现存文件
 node activate-restored.cjs `
   --archive "C:\OpenClaw-Migration\2026-12-11T22-29-00.434+08-00-openclaw-backup.tar.gz" `
   --staging "D:\FDE-staging" `
-  --root-map "E:\FDE=D:\FDE-data\root" `
+  --root-map "D:\FDE-data\root=E:\FDE" `
   --root-map "C:\Users\WYG\.openclaw=C:\Users\WYG\.openclaw" `
-  --dry-run --report "D:\FDE-data\root\tools\activate-report.json"
+  --dry-run --report "E:\FDE\tools\activate-report.json"
 ```
 
 - 真正写入时去掉 `--dry-run`；只有加 `--force` 才会覆盖"同名但内容不同"的文件。
@@ -78,7 +78,7 @@ node prepare-runtime.cjs --json          # 机器可读
 
 ```powershell
 node verify-state.cjs --gateway --ollama   # 全量体检
-node verify-state.cjs --json --report "D:\FDE-data\root\tools\verify-report.json"
+node verify-state.cjs --json --report "E:\FDE\tools\verify-report.json"
 ```
 
 检查项：

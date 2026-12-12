@@ -45,16 +45,22 @@ else {
 
 Write-Host "== 4. 最近产出过闸 =="
 $gate = Join-Path $root 'scripts\check-artifact.ps1'
-$lastTask = Get-ChildItem (Join-Path $root 'tasks') -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$runs = @()
+foreach ($line in Get-Content (Join-Path $root 'data\runs.jsonl')) {
+    if ($line.Trim()) { try { $runs += ($line | ConvertFrom-Json) } catch { } }
+}
+$final = $runs | Where-Object { $_.gate -eq 'PASS' -and $_.note -notmatch '被 #|误触发' }
 foreach ($pair in @(@{s='jianji';f='06-jianji.md';r='04-jiaoben.md'}, @{s='fabu';f='07-fabu.md';r=''})) {
-    if (-not $lastTask) { Bad '没有任务目录'; break }
-    $file = Join-Path $lastTask.FullName $pair.f
-    if (-not (Test-Path $file)) { Write-Host ("  [skip] {0} 无 {1}" -f $lastTask.Name, $pair.f); continue }
-    $refFile = if ($pair.r) { Join-Path $lastTask.FullName $pair.r } else { '' }
+    $rec = $final | Where-Object { $_.stage -eq $pair.s } | Sort-Object { [int]$_.id } -Descending | Select-Object -First 1
+    if (-not $rec) { Bad "账本里没有 $($pair.s) 的合格记录"; continue }
+    $taskDir = Join-Path (Join-Path $root 'tasks') $rec.taskId
+    $file = Join-Path $taskDir $pair.f
+    if (-not (Test-Path $file)) { Bad ("{0}/{1} 不存在（记录 #{2}）" -f $rec.taskId, $pair.f, $rec.id); continue }
+    $refFile = if ($pair.r) { Join-Path $taskDir $pair.r } else { '' }
     $args = @('-NoProfile','-File',$gate,'-Stage',$pair.s,'-Path',$file)
     if ($refFile -and (Test-Path $refFile)) { $args += @('-Ref',$refFile) }
     & pwsh @args *> $null
-    if ($LASTEXITCODE -eq 0) { Ok ("$($lastTask.Name)/$($pair.f) 过闸") } else { Bad ("$($lastTask.Name)/$($pair.f) 闸门未过") }
+    if ($LASTEXITCODE -eq 0) { Ok ("{0}/{1} 过闸（记录 #{2}）" -f $rec.taskId, $pair.f, $rec.id) } else { Bad ("{0}/{1} 闸门未过（记录 #{2}）" -f $rec.taskId, $pair.f, $rec.id) }
 }
 
 Write-Host "== 4b. 闸门回归 fixture =="

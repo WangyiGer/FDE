@@ -1,5 +1,25 @@
 # 变更记录
 
+## 0.4.0 — 2026-12-13 02:30（迁至 E:\FDE）
+
+### 变更
+
+- **项目根从 `D:\FDE-data\root` 迁到 `E:\FDE`**：`robocopy /MIR` 同步后逐文件 SHA256 比对，1717 个文件全部一致（唯一差异是复制中的日志）。
+- **9 个 Agent workspace 切到 E 盘**：改 `openclaw.json` 中 9 处 `workspace`，Gateway 热加载生效；`openclaw agents list` 显示全部指向 `E:\FDE\workspace-*`。`agentDir` 保持 C 盘。
+- **外围运行文件同步**：`D:\develop\fde-watchdog.vbs`、`fde-run-06/07/real.cmd` 内路径改到 `E:\FDE`；`start-team.ps1` 提示同步更新。
+- **修复 `selftest.ps1` 的“最近任务”选择**：原来按任务目录 `LastWriteTime` 排序，镜像复制刷新目录时间后会误选旧任务 `DEMO-20261212-004` 并报 06/07 闸门失败；改为从 `runs.jsonl` 取每阶段最新一条 `gate=PASS` 且非“被 #/误触发”的记录，再校验对应任务。
+- **新增 `docs/运行位置与迁移记录.md`**：记录当前根、E 盘硬件风险、验证结果与回滚步骤。
+
+### 验证
+
+- `selftest.ps1`（含运行时）：13 项全过（Gateway live、Ollama 8 个模型）。
+- `verify-acceptance.ps1 -SkipRuntime`：22 项全过（02–07 六段、六段闸门、最终记录 #55/#61/#66/#73/#70/#74、11 个 fixture、看板）。
+- `openclaw agents list`：9 个 Agent，Workspace 均为 `E:\FDE\workspace-*`。
+
+### 风险
+
+- E 盘卷仍 `Dirty / Spot Fix Needed`，`chkdsk` 未完成，重负载时 USB 桥会重置；`D:\FDE-data\root` 保留为回滚备份，未删除。
+
 ## 0.3.3 — 2026-12-13 凌晨（验收复核 + 看板最终版）
 
 ### 变更
