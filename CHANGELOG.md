@@ -1,5 +1,21 @@
 # 变更记录
 
+## 0.5.3 — 2026-12-13 03:50（SRT 字幕与发布包）
+
+### 变更
+
+- **`render-storyboard.ps1` 同步输出 SRT**：按实际画面时长生成同名 `.srt`，片头有封面时从第 2 秒开始；静音版和旁白版各一份。
+- **新增 `scripts/build-publish-package.ps1`**：读取 07 标题/标签/平台/时间窗，优先用旁白版视频，连同封面、SRT、发布说明、`manifest.json` 收进 `publish/`，并压缩为 `FDE_<任务号>_publish.zip`。
+- **`run-task.ps1` 07 过闸后自动打发布包**；发布包脚本失败只提示，不阻断 07 计划产出。
+- **验收扩到 30 项**：新增旁白 SRT 与发布包/manifest 检查。
+- 文档同步 README 2d、运维手册、架构技术栈、`scripts/README.md`、验收报告。
+
+### 验证
+
+- 真实任务 `FDE-REAL-20261212-002`：生成 `06-storyboard.srt`、`06-storyboard-voice.srt` 和 1.6 MB 发布包；包内 video/cover/subtitles/发布计划/发布说明/manifest 齐全。
+- 07 自动打包冒烟：临时任务 `SMOKE-PKG-*` 走 `-Stages fabu -NoLedger`，闸门 PASS、发布包 1.6 MB，测完删除。
+- `verify-acceptance.ps1`：**30/30 通过**。
+
 ## 0.5.2 — 2026-12-13 03:45（中文旁白分镜）
 
 ### 变更

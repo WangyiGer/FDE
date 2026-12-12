@@ -95,6 +95,11 @@ $voice = Join-Path $taskDir '06-storyboard-voice.mp4'
 Check '封面图已生成（>10 KB）' ((Test-Path $cover) -and ((Get-Item $cover).Length -gt 10240)) $cover
 Check '分镜动画已生成（>100 KB）' ((Test-Path $story) -and ((Get-Item $story).Length -gt 102400)) $story
 Check '旁白分镜已生成（>100 KB）' ((Test-Path $voice) -and ((Get-Item $voice).Length -gt 102400)) $voice
+$voiceSrt = Join-Path $taskDir '06-storyboard-voice.srt'
+Check '旁白字幕已生成（>300 B）' ((Test-Path $voiceSrt) -and ((Get-Item $voiceSrt).Length -gt 300)) $voiceSrt
+$pkgDir = Join-Path $taskDir 'publish'
+$pkgZip = Join-Path $taskDir ("FDE_{0}_publish.zip" -f $TaskId)
+Check '发布包与清单已生成' ((Test-Path (Join-Path $pkgDir 'manifest.json')) -and (Test-Path $pkgZip) -and ((Get-Item $pkgZip).Length -gt 102400)) $pkgZip
 $ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe'
 Check 'ffmpeg 可用' (Test-Path $ffmpeg) $ffmpeg
 

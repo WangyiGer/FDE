@@ -394,6 +394,14 @@ function Render-Preview([string]$artifact, [switch]$Narrate) {
     }
 }
 
+function Render-PublishPackage([string]$artifact) {
+    $taskDir = Split-Path -Parent $artifact
+    $packageScript = Join-Path $PSScriptRoot 'build-publish-package.ps1'
+    if (-not (Test-Path $packageScript)) { return }
+    & pwsh -NoProfile -File $packageScript -TaskDir $taskDir
+    if ($LASTEXITCODE -ne 0) { Write-Host '    发布包生成失败，发布计划仍可用' }
+}
+
 foreach ($stage in $Stages) {
     if (-not $stageDefs.Contains($stage)) { Write-Host "跳过未知阶段: $stage"; continue }
     $def = $stageDefs[$stage]
@@ -532,6 +540,7 @@ foreach ($stage in $Stages) {
         } else {
             Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
         }
+        if ($gateF -ne 'FAIL') { Render-PublishPackage $outFile }
         continue
     }
 
@@ -686,6 +695,7 @@ foreach ($stage in $Stages) {
             }
             if ($stage -eq 'fengmain' -and $gate -ne 'FAIL') { Render-Cover $outFile }
             if ($stage -eq 'jianji' -and $gate -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate }
+            if ($stage -eq 'fabu' -and $gate -ne 'FAIL') { Render-PublishPackage $outFile }
         } else {
             Write-Host "    没有拿到正文，看日志: $logFile"
             $summary += [pscustomobject]@{ Stage = $stage; Agent = $def.agent; Output = '(空)'; Seconds = [int]$sw.Elapsed.TotalSeconds; Ok = $false; Risks = 0; Gate = 'n/a' }

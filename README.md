@@ -56,6 +56,10 @@ pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id>
 pwsh -File .\scripts\render-storyboard.ps1 -TaskDir .\tasks\<id> -Narrate   # 中文旁白版 → 06-storyboard-voice.mp4
 pwsh -File .\scripts\render-video.ps1 -Cover .\tasks\<id>\05-cover.png   # 只出 8 秒封面预览
 
+# 2d. 发布包（07 过闸后 run-task 自动出；也可单独重建）
+pwsh -File .\scripts\build-publish-package.ps1 -TaskDir .\tasks\<id>
+# → tasks\<id>\publish\ 与 FDE_<id>_publish.zip（视频/封面/SRT/发布说明/manifest）
+
 # 3. 单独校验某段产出
 pwsh -File .\scripts\check-artifact.ps1 -Stage jianji -Path .\tasks\<id>\06-jianji.md -Ref .\tasks\<id>\04-jiaoben.md
 
@@ -97,7 +101,7 @@ pwsh -File .\scripts\backup-project.ps1
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
 - 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**11 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截。
-- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图、48 秒静音分镜动画和 68 秒中文旁白版（`06-storyboard-voice.mp4`），但还没有接入实拍素材的完整成片；平台 API 发布未接。
+- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图、48 秒静音分镜动画、68 秒中文旁白版（`06-storyboard-voice.mp4`）和带 SRT/manifest 的发布包，但还没有接入实拍素材的完整成片；平台 API 发布未接。
 - 质量数据见 `data/runs.jsonl`（**75 条**）与看板。
 - **远端仓库**：`https://github.com/WangyiGer/FDE`（private）；本机 `origin` 用 SSH `git@github.com:WangyiGer/FDE.git`，`master` 跟踪 `origin/master`；`config/`、`workspace-*/`、`reference/` 等敏感目录不入库。
 - **看板**新增“运行环境”快照（E 盘健康/剩余、D 盘备份时效、ffmpeg、Git 远端）；`.github/workflows/ci.yml` 在 `windows-latest` 跑静态自检。

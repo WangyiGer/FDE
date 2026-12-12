@@ -82,6 +82,17 @@ function Get-WavDuration([string]$path, [string]$ffmpeg) {
     return 0
 }
 
+function ConvertTo-SrtTime([double]$seconds) {
+    $ms = [int][math]::Round($seconds * 1000)
+    $h = [int][math]::Floor($ms / 3600000)
+    $ms = $ms % 3600000
+    $m = [int][math]::Floor($ms / 60000)
+    $ms = $ms % 60000
+    $s = [int][math]::Floor($ms / 1000)
+    $ms = $ms % 1000
+    return ("{0:D2}:{1:D2}:{2:D2},{3:D3}" -f $h, $m, $s, $ms)
+}
+
 function New-BaseCanvas {
     $bmp = New-Object System.Drawing.Bitmap($W, $H)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -243,6 +254,24 @@ try {
     $lastImg = Join-Path $framesDir ("shot-{0:D2}.png" -f $shots[$shots.Count - 1].No)
     $lines.Add("file '$lastImg'")
     [IO.File]::WriteAllLines($listPath, $lines, (New-Object System.Text.UTF8Encoding($false)))
+
+    # 3b. 导出 SRT 字幕（时间轴按实际画面时长，片头有封面时从第 2 秒开始）
+    $srtPath = [IO.Path]::ChangeExtension($Output, '.srt')
+    $srtLines = New-Object System.Collections.Generic.List[string]
+    $cursor = if ($titleImage) { 2.0 } else { 0.0 }
+    $srtNo = 0
+    foreach ($shot in $shots) {
+        $srtNo++
+        $end = $cursor + [double]$shot.RenderSeconds
+        $srtText = if ($shot.Subtitle.Trim()) { $shot.Subtitle } else { $shot.Narration }
+        $srtLines.Add([string]$srtNo)
+        $srtLines.Add((ConvertTo-SrtTime $cursor) + ' --> ' + (ConvertTo-SrtTime $end))
+        $srtLines.Add($srtText)
+        $srtLines.Add('')
+        $cursor = $end
+    }
+    [IO.File]::WriteAllLines($srtPath, $srtLines, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host ("  字幕 {0}" -f $srtPath)
 
     # 4. 旁白轨：片头静音 + 每镜用 apad 补到画面时长，再拼成一条 WAV
     $audioInput = @()
