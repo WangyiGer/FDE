@@ -1,0 +1,91 @@
+# 迁移三件套（activate-restored / prepare-runtime / verify-state）
+
+配套手册里"备份 → 恢复 → 激活 → 重建运行时 → 数据验收 → 重建 Gateway"的流程。
+三个脚本都是纯 Node，无第三方依赖，Windows / Linux 通用，全部支持先看不动（`--dry-run` / 默认只体检）。
+
+---
+
+## 1. activate-restored.cjs — 把归档里的资产还原到真实路径
+
+OpenClaw 的 backup 归档内部是"平台 + 绝对路径分段"的结构，直接解压出来的目录不是真实路径，必须还原并支持根路径重映射（例如源机 `E:\FDE` 在目标机落到 `D:\FDE-data`）。
+
+```powershell
+# 只看不动：从归档解压到 staging，按映射规划 204 个文件，不覆盖任何现存文件
+node activate-restored.cjs `
+  --archive "C:\OpenClaw-Migration\2026-12-11T22-29-00.434+08-00-openclaw-backup.tar.gz" `
+  --staging "D:\FDE-staging" `
+  --root-map "E:\FDE=D:\FDE-data\root" `
+  --root-map "C:\Users\WYG\.openclaw=C:\Users\WYG\.openclaw" `
+  --dry-run --report "D:\FDE-data\root\tools\activate-report.json"
+```
+
+- 真正写入时去掉 `--dry-run`；只有加 `--force` 才会覆盖"同名但内容不同"的文件。
+- 冲突默认不覆盖：活的 sqlite（会话库）、`openclaw.json` 都会被保护，只报告不写。
+- 判断"是否相同"用内容哈希，不看 mtime，避免误判。
+- 退出码：0 干净；1 有冲突或错误；2 参数错误。
+
+实测（2026-12-12）：204 个文件，9 个待写、184 个一致、11 个冲突（含 3 个活会话库与 5 份配置备份），未写入任何文件。
+
+---
+
+## 2. prepare-runtime.cjs — 重建运行层
+
+把本机踩过的坑固化成检查项：ASCII 目录联接、系统 Node、`gateway.cmd` 启动行。
+
+```powershell
+node prepare-runtime.cjs                 # 只体检
+node prepare-runtime.cjs --fix           # 自动修联接与 gateway.cmd
+node prepare-runtime.cjs --json          # 机器可读
+```
+
+检查内容：
+
+1. 定位 openclaw 包目录（`--openclaw-dir` 可指定，否则从 `where openclaw` 反查）；
+2. `C:\OpenClawApp` 目录联接是否存在且指向有效包（缺失时 `--fix` 用 `mklink /J` 创建，规避中文路径）；
+3. 系统 Node 是否可用及版本（拒用 `sandbox_runtime` 里的 Node）；
+4. `~/.openclaw/gateway.cmd` 启动行是否用系统 Node、入口是否是 ASCII 路径、是否带 `--port`。
+
+`--fix` 会把启动行整体重写成纯 ASCII，例如：
+
+```
+"D:\develop\Node.js\node.exe" --max-old-space-size=7853 "C:\OpenClawApp\dist\index.js" gateway --port 18789 --task-supervisor < NUL
+```
+
+实测：修掉了一个写死沙箱 Node + 中文入口的 `gateway.cmd`；修复后重启计划任务，Gateway 由系统 Node 拉起，`/health` 返回 `{"ok":true,"status":"live"}`。
+
+---
+
+## 3. verify-state.cjs — Gateway 启动前的验收
+
+```powershell
+node verify-state.cjs --gateway --ollama   # 全量体检
+node verify-state.cjs --json --report "D:\FDE-data\root\tools\verify-report.json"
+```
+
+检查项：
+
+- `openclaw.json` 可解析；每个 Agent 的 workspace 存在、`AGENTS.md` 有内容、目录可写；
+- 状态库非空且**可写**（这条就是"坏盘导致 SQLite 锁等待超时"的探针）；
+- 模型是否在 providers 里注册；
+- 全局状态库 `~/.openclaw/state/openclaw.sqlite` 大小与可写性；
+- `--gateway` 时探 `127.0.0.1:18789/health`；
+- `--ollama` 时探 `127.0.0.1:11434`，并核对 Agent 引用的本地模型是否已导入（按 `name` 与 `name:tag` 两种写法匹配）。
+
+**顺带发现一个事实**：Agent 的会话状态库实际写在 `~/.openclaw/agents/<id>/agent`，配置里的 `agentDir` 并不接管运行期存储。脚本会把"配置目录"和"运行期目录"分开检查，出现两边都更新时给 warn。
+
+实测：62 项通过、8 项 warn（未首次运行的库）、0 失败，退出码 0。
+
+---
+
+## 推荐顺序
+
+```powershell
+openclaw backup create --output C:\OpenClaw-Migration --verify --json
+node activate-restored.cjs --archive <备份> --staging <临时目录> --root-map "..." --dry-run
+node activate-restored.cjs --archive <备份> --staging <临时目录> --root-map "..."      # 确认后正式写入
+node prepare-runtime.cjs --fix
+node verify-state.cjs --gateway --ollama
+openclaw gateway install --force; openclaw gateway start
+```
+
+> 备份包包含配置、会话与凭据，属敏感文件；`--force` 会覆盖同名文件，执行前务必先看 dry-run 的冲突清单。

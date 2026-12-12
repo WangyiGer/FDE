@@ -1,0 +1,81 @@
+# selftest.ps1 — 项目自检（不跑模型，只查结构与数据）
+# 用法： pwsh -File .\scripts\selftest.ps1 [-SkipRuntime]
+# 退出码：0 全通过；1 有失败项
+
+param([switch]$SkipRuntime)
+
+$ErrorActionPreference = 'Continue'
+$root = Split-Path $PSScriptRoot -Parent
+$pass = 0; $fail = 0
+
+function Ok([string]$m) { Write-Host ("  [ ok ] " + $m) -ForegroundColor Green; $script:pass++ }
+function Bad([string]$m) { Write-Host ("  [FAIL] " + $m) -ForegroundColor Red; $script:fail++ }
+
+Write-Host "== 1. 目录结构 =="
+foreach ($d in 'docs','scripts','data','dashboard','tasks') {
+    if (Test-Path (Join-Path $root $d)) { Ok "目录 $d" } else { Bad "缺目录 $d" }
+}
+
+Write-Host "== 2. 脚本语法 =="
+$parserErrors = 0
+Get-ChildItem (Join-Path $root 'scripts') -Filter '*.ps1' | ForEach-Object {
+    $errs = $null
+    [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs) | Out-Null
+    if ($errs) { Bad ("语法错误：" + $_.Name + " -> " + ($errs[0].Message)); $parserErrors++ }
+}
+if ($parserErrors -eq 0) { Ok '所有 .ps1 语法通过' }
+
+Write-Host "== 3. 运行记录 =="
+$runsFile = Join-Path $root 'data\runs.jsonl'
+if (-not (Test-Path $runsFile)) { Bad 'data/runs.jsonl 不存在' }
+else {
+    $bad = 0; $n = 0; $lastId = 0
+    foreach ($line in Get-Content $runsFile) {
+        if (-not $line.Trim()) { continue }
+        $n++
+        try {
+            $r = $line | ConvertFrom-Json
+            foreach ($f in 'id','ts','taskId','stage','gate') { if (-not $r.PSObject.Properties[$f]) { $bad++ } }
+            if ([int]$r.id -le $lastId) { $bad++ }
+            $lastId = [int]$r.id
+        } catch { $bad++ }
+    }
+    if ($bad -eq 0) { Ok "runs.jsonl 可解析（$n 条，id 递增）" } else { Bad "runs.jsonl 有 $bad 处异常" }
+}
+
+Write-Host "== 4. 最近产出过闸 =="
+$gate = Join-Path $root 'scripts\check-artifact.ps1'
+$lastTask = Get-ChildItem (Join-Path $root 'tasks') -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+foreach ($pair in @(@{s='jianji';f='06-jianji.md';r='04-jiaoben.md'}, @{s='fabu';f='07-fabu.md';r=''})) {
+    if (-not $lastTask) { Bad '没有任务目录'; break }
+    $file = Join-Path $lastTask.FullName $pair.f
+    if (-not (Test-Path $file)) { Write-Host ("  [skip] {0} 无 {1}" -f $lastTask.Name, $pair.f); continue }
+    $refFile = if ($pair.r) { Join-Path $lastTask.FullName $pair.r } else { '' }
+    $args = @('-NoProfile','-File',$gate,'-Stage',$pair.s,'-Path',$file)
+    if ($refFile -and (Test-Path $refFile)) { $args += @('-Ref',$refFile) }
+    & pwsh @args *> $null
+    if ($LASTEXITCODE -eq 0) { Ok ("$($lastTask.Name)/$($pair.f) 过闸") } else { Bad ("$($lastTask.Name)/$($pair.f) 闸门未过") }
+}
+
+Write-Host "== 5. 看板产物 =="
+$idx = Join-Path $root 'dashboard\index.html'
+if (Test-Path $idx) {
+    $h = Get-Content $idx -Raw
+    if ($h -match '__RUNS_JSON__|__ARTIFACTS_JSON__') { Bad '看板仍是未注入的模板' } else { Ok "看板已注入数据（$([math]::Round((Get-Item $idx).Length/1KB,1)) KB）" }
+} else { Write-Host '  [skip] 还没生成 dashboard/index.html' }
+
+if (-not $SkipRuntime) {
+    Write-Host "== 6. 运行时 =="
+    try {
+        $h = Invoke-RestMethod 'http://127.0.0.1:18789/health' -TimeoutSec 6
+        if ($h.ok) { Ok 'Gateway live' } else { Bad 'Gateway 返回非 ok' }
+    } catch { Bad 'Gateway 未响应（可先跑 scripts/start-team.ps1）' }
+    try {
+        $t = Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 6
+        Ok ("Ollama 可用（" + $t.models.Count + " 个模型）")
+    } catch { Bad 'Ollama 未响应' }
+}
+
+Write-Host ''
+Write-Host ("自检结果：通过 {0} 项，失败 {1} 项" -f $pass, $fail)
+exit ([int]($fail -gt 0))

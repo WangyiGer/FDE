@@ -1,0 +1,25 @@
+# 运行与临时产物
+_scratch/
+archive/
+*.bak
+*.bak.*
+*.log
+dashboard/index.html
+
+# 本机配置与凭据（不入库）
+config/
+
+# 外部参考仓库与 Agent 工作区
+reference/
+workspace-main/
+workspace-ai-*/
+
+# 任务目录里的日志与临时文件
+tasks/**/*.log
+tasks/**/*.tmp
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

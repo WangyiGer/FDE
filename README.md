@@ -1,0 +1,77 @@
+# FDE AI 短视频获客数字员工团队
+
+一套跑在本机的多 Agent 短视频生产流水线：main（AI 运营总监）调度 8 个角色 Agent，把「采集 → 拆解 → 策划 → 脚本 → 封面 → 剪辑 → 发布 → 复盘」串起来，产出落盘、结构可校验、质量可评分。
+
+## 目录结构
+
+```
+.
+├─ README.md               项目入口（本文件）
+├─ CHANGELOG.md            变更记录
+├─ .gitignore / .editorconfig
+├─ docs/                   说明书
+│  ├─ 架构说明.md          技术栈与实现细节
+│  ├─ 团队总览.md          交付与验收总览（含历次演练结论）
+│  ├─ 运维手册.md          启动、排障、迁移、改配置规矩
+│  ├─ 参考项目清单.md      外部参考仓库分析
+│  └─ 角色能力训练清单.md  待补训练材料清单
+├─ scripts/                可执行脚本（全部按脚本位置自解析路径，不写死盘符）
+│  ├─ start-team.ps1       拉起 Ollama + Gateway + 校验 + 列 Agent
+│  ├─ run-task.ps1         8 阶段流水线（含 06/07 脚本生成分支）
+│  ├─ check-artifact.ps1   结构闸门（按阶段硬校验，退出码 0/1）
+│  ├─ runlog.ps1           runs.jsonl 读写（被下面两个脚本引用）
+│  ├─ rate-run.ps1         评分 / 备忘 / 补录
+│  ├─ build-dashboard.ps1   生成看板
+│  ├─ selftest.ps1         环境与文件自检
+│  └─ *.cjs                运行时体检、状态校验、归档还原
+├─ data/
+│  └─ runs.jsonl           运行记录（唯一的评分数据源）
+├─ dashboard/
+│  ├─ template.html        看板模板（数据占位符）
+│  └─ index.html           构建产物（已 gitignore）
+├─ tasks/                  每个任务一个目录：01~08 产出 + .log/.gate.txt
+├─ config/                 本机配置补丁（含凭据，gitignore）
+├─ reference/              外部参考仓库（gitignore）
+├─ archive/                旧备份与旧日志（gitignore，保留策略见下）
+├─ _scratch/               临时验证目录（gitignore，可随时清空）
+└─ workspace-<agent>/      9 个 Agent 的 workspace（gitignore）
+```
+
+## 快速开始
+
+```powershell
+# 1. 拉齐依赖（Ollama、Gateway、配置校验、Agent 清单）
+pwsh -File .\scripts\start-team.ps1
+
+# 2. 跑一条流水线（默认本地 qwen3-4b-32k）
+pwsh -File .\scripts\run-task.ps1 -TaskId FDE-20261212-002 -Stages wenan,cehua,jiaoben,fengmain,jianji,fabu
+
+# 3. 单独校验某段产出
+pwsh -File .\scripts\check-artifact.ps1 -Stage jianji -Path .\tasks\<id>\06-jianji.md -Ref .\tasks\<id>\04-jiaoben.md
+
+# 4. 评分与周报
+pwsh -File .\scripts\rate-run.ps1 -Action list
+pwsh -File .\scripts\rate-run.ps1 -Action rate -Id 31 -Stars 3 -Note "结构可信，包装偏模板"
+pwsh -File .\scripts\rate-run.ps1 -Action memo
+
+# 5. 刷新看板并发布
+pwsh -File .\scripts\build-dashboard.ps1
+Set-Location .\dashboard; lark-cli apps +deploy --file-path ./index.html --app-id app_17kt2p02fb3
+```
+
+## 工程约定
+
+- **路径不写死盘符**：脚本用 `$PSScriptRoot` 推导项目根；换机器只需保证目录同级结构。
+- **临时文件只进 `_scratch/`**：验证性运行放这里，用完即删；不再用假任务号污染 `tasks/` 与 `runs.jsonl`。
+- **失败留档不覆盖**：同一阶段重跑时，旧产出若要保留，移动到 `tasks/<id>/attempts/<stage>-<HHmmss>.md`。
+- **闸门先于人工**：`check-artifact.ps1` 不过就不往下游传；人工只处理"过了闸但内容不对"的情况。
+- **评分只认真人**：模型不自评；`runs.jsonl` 的 `stars` 只由 `rate-run.ps1` 写入。
+- **配置改动必留备份**：`openclaw.json` 改动前备份，`archive/config-backups/` 只保留最近 3 份 + 1 份里程碑。
+- **敏感文件不入库**：`config/`、`reference/`、`workspace-*/`、`archive/`、`_scratch/` 全部 gitignore。
+
+## 当前状态
+
+- 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。
+- 流水线 01–07 已跑通；06 剪辑、07 发布改为按上游表格/规则**脚本生成**，闸门稳定 PASS。
+- 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。
+- 质量数据见 `data/runs.jsonl` 与看板；最近一轮记录 36 条、已评 30 条。
