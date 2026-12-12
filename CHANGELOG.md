@@ -1,5 +1,19 @@
 # 变更记录
 
+## 0.5.2 — 2026-12-13 03:45（中文旁白分镜）
+
+### 变更
+
+- **`render-storyboard.ps1` 增加 `-Narrate/-Voice/-Rate/-Volume`**：用 Windows `System.Speech` 逐镜合成中文旁白 WAV，按音频时长延长画面，`apad` 补静音后拼成旁白总轨，输出 `06-storyboard-voice.mp4`；默认音色 `Microsoft Huihui Desktop`、`Rate=3`。
+- **`run-task.ps1` 增加 `-Narrate`**：06 过闸后自动出旁白版；旁白链路失败时先退回静音 `06-storyboard.mp4`，再退回封面预览。
+- **`smoke-test.ps1` 增加 `-Narrate`**：可端到端验证 05 封面 → 06 旁白分镜链路，仍然不写账本、测完清理。
+- 文档同步 README 2c、运维手册、`scripts/README.md`。
+
+### 验证
+
+- 真实任务 `FDE-REAL-20261212-002` 旁白版：9 镜、68.8 秒、1.7 MB、AAC 48 kHz 立体声；保留为 `06-storyboard-voice.mp4`，删除 93.1 秒慢速试片。
+- `smoke-test.ps1 -Narrate` 通过：05 封面 34.3 KB、06 旁白分镜 1.78 MB、账本 75 条、测试目录已清理。
+
 ## 0.5.1 — 2026-12-13 03:35（冒烟测试 / 环境看板 / CI）
 
 ### 变更

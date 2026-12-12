@@ -14,6 +14,10 @@ param(
     [Parameter(Mandatory = $true)][string]$TaskDir,
     [string]$Output = '',
     [string]$Ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe',
+    [switch]$Narrate,
+    [string]$Voice = 'Microsoft Huihui Desktop',
+    [int]$Rate = 3,
+    [int]$Volume = 100,
     [switch]$KeepFrames
 )
 
@@ -24,11 +28,28 @@ $taskPath = (Resolve-Path -LiteralPath $TaskDir).Path
 $j04 = Join-Path $taskPath '04-jiaoben.md'
 $cover = Join-Path $taskPath '05-cover.png'
 if (-not (Test-Path -LiteralPath $j04)) { throw "找不到 04 分镜表：$j04" }
-if (-not $Output) { $Output = Join-Path $taskPath '06-storyboard.mp4' }
+if (-not $Output) {
+    $Output = Join-Path $taskPath $(if ($Narrate) { '06-storyboard-voice.mp4' } else { '06-storyboard.mp4' })
+}
 
 if (-not (Test-Path -LiteralPath $Ffmpeg)) {
     $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
     if ($cmd) { $Ffmpeg = $cmd.Source } else { throw '找不到 ffmpeg：请把 ffmpeg.exe 放到 D:\develop\ffmpeg\ 或加入 PATH' }
+}
+
+$synth = $null
+if ($Narrate) {
+    Add-Type -AssemblyName System.Speech
+    $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+    $voices = @($synth.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Name })
+    if ($voices -notcontains $Voice) {
+        $synth.Dispose()
+        throw ("找不到语音 {0}；可用：{1}" -f $Voice, ($voices -join '、'))
+    }
+    $synth.SelectVoice($Voice)
+    $synth.Rate = $Rate
+    $synth.Volume = $Volume
+    Write-Host ("旁白音色：{0}，Rate={1}" -f $Voice, $Rate)
 }
 
 $W = 1080; $H = 1920
@@ -50,6 +71,15 @@ function Wrap-Text([string]$text, $font, $graphics, [single]$maxWidth) {
     }
     if ($line.Length -gt 0) { $lines += $line }
     return $lines
+}
+
+function Get-WavDuration([string]$path, [string]$ffmpeg) {
+    $err = (& $ffmpeg -hide_banner -i $path 2>&1 | Out-String)
+    $m = [regex]::Match($err, 'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)')
+    if ($m.Success) {
+        return ([double]$m.Groups[1].Value * 3600 + [double]$m.Groups[2].Value * 60 + [double]$m.Groups[3].Value)
+    }
+    return 0
 }
 
 function New-BaseCanvas {
@@ -139,7 +169,8 @@ function New-ShotCard($shot, [int]$idx, [int]$count, [string]$path) {
 
         # 底部时长与品牌
         $footFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 26, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
-        $g.DrawString(("时长 {0}s · FDE 交付工程师" -f $shot.Seconds), $footFont, $faintBrush, 84, 1790)
+        $footSec = if ($shot.PSObject.Properties['RenderSeconds']) { $shot.RenderSeconds } else { $shot.Seconds }
+        $g.DrawString(("时长 {0}s · FDE 交付工程师" -f $footSec), $footFont, $faintBrush, 84, 1790)
 
         $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
     } finally {
@@ -173,10 +204,26 @@ try {
     $i = 0
     foreach ($shot in $shots) {
         $i++
+        $renderSec = [double]$shot.Seconds
+        $shot | Add-Member -NotePropertyName RenderSeconds -NotePropertyValue $renderSec -Force
+        if ($Narrate -and $shot.Narration.Trim()) {
+            $wav = Join-Path $framesDir ("shot-{0:D2}.wav" -f $i)
+            $synth.SetOutputToWaveFile($wav)
+            $synth.Speak($shot.Narration)
+            $synth.SetOutputToNull()
+            $audioSec = Get-WavDuration $wav $Ffmpeg
+            if ($audioSec -gt 0) {
+                $renderSec = [math]::Max([double]$shot.Seconds, [math]::Round($audioSec + 0.4, 1))
+                $shot.RenderSeconds = $renderSec
+            }
+            $shot | Add-Member -NotePropertyName AudioSeconds -NotePropertyValue $audioSec -Force
+            $shot | Add-Member -NotePropertyName WavPath -NotePropertyValue $wav -Force
+            Write-Host ("  旁白 SN {0:D2}：{1:N1}s（画面按 {2:N1}s）" -f $i, $audioSec, $renderSec)
+        }
         New-ShotCard $shot $i $shots.Count (Join-Path $framesDir ("shot-{0:D2}.png" -f $i))
     }
 
-    # 3. 拼 concat 清单：片头 2 秒 + 每镜按 04 时长
+    # 3. 拼 concat 清单：片头 2 秒 + 每镜按 04/旁白时长
     $listPath = Join-Path $framesDir 'concat.txt'
     $lines = New-Object System.Collections.Generic.List[string]
     $total = 0.0
@@ -189,21 +236,50 @@ try {
     foreach ($shot in $shots) {
         $img = Join-Path $framesDir ("shot-{0:D2}.png" -f $shot.No)
         $lines.Add("file '$img'")
-        $lines.Add("duration $($shot.Seconds)")
-        $total += $shot.Seconds
+        $lines.Add("duration $($shot.RenderSeconds)")
+        $total += $shot.RenderSeconds
     }
     # concat demuxer 要求最后一张重复一次，否则末镜可能不出帧
     $lastImg = Join-Path $framesDir ("shot-{0:D2}.png" -f $shots[$shots.Count - 1].No)
     $lines.Add("file '$lastImg'")
     [IO.File]::WriteAllLines($listPath, $lines, (New-Object System.Text.UTF8Encoding($false)))
 
-    # 4. ffmpeg 合成
-    $ffArgs = @(
-        '-y', '-f', 'concat', '-safe', '0', '-i', $listPath,
-        '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+    # 4. 旁白轨：片头静音 + 每镜用 apad 补到画面时长，再拼成一条 WAV
+    $audioInput = @()
+    if ($Narrate) {
+        $audioLines = New-Object System.Collections.Generic.List[string]
+        if ($titleImage) {
+            $titleWav = Join-Path $framesDir 'title.wav'
+            & $Ffmpeg -y -hide_banner -loglevel error -f lavfi -i 'anullsrc=channel_layout=stereo:sample_rate=48000' -t 2 -ar 48000 -ac 2 $titleWav
+            if ($LASTEXITCODE -ne 0) { throw "片头静音轨生成失败" }
+            $audioLines.Add("file '$titleWav'")
+        }
+        foreach ($shot in $shots) {
+            $padded = Join-Path $framesDir ("audio-{0:D2}.wav" -f $shot.No)
+            if ($shot.AudioSeconds -gt 0) {
+                $pad = [math]::Max(0.1, [double]$shot.RenderSeconds - [double]$shot.AudioSeconds)
+                & $Ffmpeg -y -hide_banner -loglevel error -i $shot.WavPath -af "apad=pad_dur=$pad" -t $shot.RenderSeconds -ar 48000 -ac 2 $padded
+            } else {
+                & $Ffmpeg -y -hide_banner -loglevel error -f lavfi -i 'anullsrc=channel_layout=stereo:sample_rate=48000' -t $shot.RenderSeconds -ar 48000 -ac 2 $padded
+            }
+            if ($LASTEXITCODE -ne 0) { throw ("第 {0} 镜旁白轨生成失败" -f $shot.No) }
+            $audioLines.Add("file '$padded'")
+        }
+        $audioList = Join-Path $framesDir 'audio-concat.txt'
+        [IO.File]::WriteAllLines($audioList, $audioLines, (New-Object System.Text.UTF8Encoding($false)))
+        $narration = Join-Path $framesDir 'narration.wav'
+        & $Ffmpeg -y -hide_banner -loglevel error -f concat -safe 0 -i $audioList -c:a pcm_s16le $narration
+        if ($LASTEXITCODE -ne 0) { throw '旁白总轨拼接失败' }
+        $audioInput = @('-i', $narration)
+    } else {
+        $audioInput = @('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000')
+    }
+
+    # 5. ffmpeg 合成
+    $ffArgs = @('-y', '-f', 'concat', '-safe', '0', '-i', $listPath) + $audioInput + @(
         '-t', "$total", '-r', '25',
         '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '128k',
+        '-c:a', 'aac', '-b:a', '160k',
         '-movflags', '+faststart', '-shortest',
         $Output
     )
@@ -211,8 +287,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "ffmpeg 退出码 $LASTEXITCODE" }
 
     $item = Get-Item -LiteralPath $Output
-    Write-Host ("分镜预览 {0}（{1:N1} MB，{2:N1} 秒，{3} 镜）" -f $item.FullName, ($item.Length / 1MB), $total, $shots.Count)
+    $label = if ($Narrate) { '旁白分镜' } else { '分镜预览' }
+    Write-Host ("{0} {1}（{2:N1} MB，{3:N1} 秒，{4} 镜）" -f $label, $item.FullName, ($item.Length / 1MB), $total, $shots.Count)
 } finally {
+    if ($synth) { $synth.Dispose() }
     if (-not $KeepFrames) { Remove-Item -LiteralPath $framesDir -Recurse -Force -ErrorAction SilentlyContinue }
     else { Write-Host "帧保留：$framesDir" }
 }

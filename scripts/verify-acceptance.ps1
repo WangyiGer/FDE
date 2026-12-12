@@ -91,8 +91,10 @@ Write-Host ''
 Write-Host '== 4b. 媒体产物 =='
 $cover = Join-Path $taskDir '05-cover.png'
 $story = Join-Path $taskDir '06-storyboard.mp4'
+$voice = Join-Path $taskDir '06-storyboard-voice.mp4'
 Check '封面图已生成（>10 KB）' ((Test-Path $cover) -and ((Get-Item $cover).Length -gt 10240)) $cover
 Check '分镜动画已生成（>100 KB）' ((Test-Path $story) -and ((Get-Item $story).Length -gt 102400)) $story
+Check '旁白分镜已生成（>100 KB）' ((Test-Path $voice) -and ((Get-Item $voice).Length -gt 102400)) $voice
 $ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe'
 Check 'ffmpeg 可用' (Test-Path $ffmpeg) $ffmpeg
 

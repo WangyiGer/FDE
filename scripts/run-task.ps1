@@ -21,7 +21,8 @@ param(
 [switch]$JianJiModel,
     [switch]$FabuModel,
     [switch]$NoWait,
-    [switch]$NoLedger
+    [switch]$NoLedger,
+    [switch]$Narrate
 )
 
 $ErrorActionPreference = 'Continue'
@@ -355,16 +356,27 @@ function Render-Cover([string]$artifact) {
     }
 }
 
-function Render-Preview([string]$artifact) {
+function Render-Preview([string]$artifact, [switch]$Narrate) {
     $taskDir = Split-Path -Parent $artifact
     $storyScript = Join-Path $PSScriptRoot 'render-storyboard.ps1'
     $j04 = Join-Path $taskDir '04-jiaoben.md'
     if ((Test-Path $storyScript) -and (Test-Path $j04)) {
-        $storyMp4 = Join-Path $taskDir '06-storyboard.mp4'
-        & pwsh -NoProfile -File $storyScript -TaskDir $taskDir -Output $storyMp4
+        $storyMp4 = Join-Path $taskDir $(if ($Narrate) { '06-storyboard-voice.mp4' } else { '06-storyboard.mp4' })
+        $storyArgs = @('-NoProfile', '-File', $storyScript, '-TaskDir', $taskDir, '-Output', $storyMp4)
+        if ($Narrate) { $storyArgs += '-Narrate' }
+        & pwsh @storyArgs
         if ($LASTEXITCODE -eq 0 -and (Test-Path $storyMp4)) {
             Write-Host ("    分镜预览片 {0}（{1:N1} MB）" -f $storyMp4, ((Get-Item $storyMp4).Length / 1MB))
             return
+        }
+        if ($Narrate) {
+            Write-Host '    旁白版失败，退回静音分镜'
+            $storyMp4 = Join-Path $taskDir '06-storyboard.mp4'
+            & pwsh -NoProfile -File $storyScript -TaskDir $taskDir -Output $storyMp4
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $storyMp4)) {
+                Write-Host ("    分镜预览片 {0}（{1:N1} MB）" -f $storyMp4, ((Get-Item $storyMp4).Length / 1MB))
+                return
+            }
         }
         Write-Host '    分镜预览片渲染失败，改用封面预览'
     }
@@ -441,7 +453,7 @@ foreach ($stage in $Stages) {
                 Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
             }
             if ($gateC -ne 'FAIL') { Render-Cover $outFile }
-            if ($stage -eq 'jianji' -and $gateC -ne 'FAIL') { Render-Preview $outFile }
+            if ($stage -eq 'jianji' -and $gateC -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate }
             if ($def.needConfirm -and -not $NoWait) {
                 Write-Host ''
                 Write-Host ("!! 人工确认点：{0}。看过产出后再继续下一阶段。" -f $def.name)
@@ -483,7 +495,7 @@ foreach ($stage in $Stages) {
             } else {
                 Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
             }
-            if ($gate -ne 'FAIL') { Render-Preview $outFile }
+            if ($gate -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate }
             if ($def.needConfirm -and -not $NoWait) {
                 Write-Host ''
                 Write-Host ("!! 人工确认点：{0}。看过产出后再继续下一阶段。" -f $def.name)
@@ -673,7 +685,7 @@ foreach ($stage in $Stages) {
                 Write-Host '    [NoLedger] 冒烟模式，不写 data/runs.jsonl'
             }
             if ($stage -eq 'fengmain' -and $gate -ne 'FAIL') { Render-Cover $outFile }
-            if ($stage -eq 'jianji' -and $gate -ne 'FAIL') { Render-Preview $outFile }
+            if ($stage -eq 'jianji' -and $gate -ne 'FAIL') { Render-Preview $outFile -Narrate:$Narrate }
         } else {
             Write-Host "    没有拿到正文，看日志: $logFile"
             $summary += [pscustomobject]@{ Stage = $stage; Agent = $def.agent; Output = '(空)'; Seconds = [int]$sw.Elapsed.TotalSeconds; Ok = $false; Risks = 0; Gate = 'n/a' }

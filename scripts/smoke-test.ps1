@@ -11,6 +11,7 @@
 
 param(
     [string]$SourceTask = 'FDE-REAL-20261212-002',
+    [switch]$Narrate,
     [switch]$KeepTask
 )
 
@@ -38,7 +39,9 @@ $before = if (Test-Path $ledger) { @(Get-Content $ledger).Count } else { 0 }
 $ok = $false
 try {
     Write-Host "冒烟任务：$testId（源 $SourceTask）"
-    $out = & pwsh -NoProfile -File $runTask -TaskId $testId -Stages fengmain,jianji -NoLedger -NoWait 2>&1
+    $runArgs = @('-NoProfile', '-File', $runTask, '-TaskId', $testId, '-Stages', 'fengmain,jianji', '-NoLedger', '-NoWait')
+    if ($Narrate) { $runArgs += '-Narrate' }
+    $out = & pwsh @runArgs 2>&1
     $code = $LASTEXITCODE
     if ($code -ne 0) {
         $out | Select-Object -Last 30 | ForEach-Object { Write-Host $_ }
@@ -46,7 +49,8 @@ try {
     }
 
     $cover = Join-Path $testDir '05-cover.png'
-    $story = Join-Path $testDir '06-storyboard.mp4'
+    $storyName = if ($Narrate) { '06-storyboard-voice.mp4' } else { '06-storyboard.mp4' }
+    $story = Join-Path $testDir $storyName
     $f05 = Join-Path $testDir '05-fengmain.md'
     $f06 = Join-Path $testDir '06-jianji.md'
     $checks = @(
