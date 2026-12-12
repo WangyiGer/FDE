@@ -18,6 +18,8 @@ param(
     [string]$Voice = 'Microsoft Huihui Desktop',
     [int]$Rate = 3,
     [int]$Volume = 100,
+    [string]$MediaDir = '',
+    [switch]$ForceCards,
     [switch]$KeepFrames
 )
 
@@ -91,6 +93,29 @@ function ConvertTo-SrtTime([double]$seconds) {
     $s = [int][math]::Floor($ms / 1000)
     $ms = $ms % 1000
     return ("{0:D2}:{1:D2}:{2:D2},{3:D3}" -f $h, $m, $s, $ms)
+}
+
+function New-VideoSegment([string]$source, [double]$seconds, [string]$out, [string]$ffmpeg, [switch]$Still) {
+    $dur = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.###}', $seconds)
+    $vf = 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=25'
+    $ffArgs = @('-y', '-hide_banner', '-loglevel', 'error')
+    if ($Still) { $ffArgs += @('-loop', '1', '-i', $source, '-t', $dur) }
+    else { $ffArgs += @('-stream_loop', '-1', '-i', $source, '-t', $dur) }
+    $ffArgs += @('-vf', $vf, '-an', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', $out)
+    & $ffmpeg @ffArgs
+    if ($LASTEXITCODE -ne 0) { throw "片段编码失败：$source" }
+}
+
+function Find-ShotClip([string]$dir, [int]$no) {
+    $exts = @('.mp4', '.mov', '.m4v', '.mkv', '.webm')
+    $names = @(('SN-{0:D2}' -f $no), ('shot-{0:D2}' -f $no), ('{0:D2}' -f $no), ([string]$no))
+    foreach ($name in $names) {
+        foreach ($ext in $exts) {
+            $path = Join-Path $dir ($name + $ext)
+            if (Test-Path -LiteralPath $path) { return $path }
+        }
+    }
+    return ''
 }
 
 function New-BaseCanvas {
@@ -254,6 +279,45 @@ try {
     $lastImg = Join-Path $framesDir ("shot-{0:D2}.png" -f $shots[$shots.Count - 1].No)
     $lines.Add("file '$lastImg'")
     [IO.File]::WriteAllLines($listPath, $lines, (New-Object System.Text.UTF8Encoding($false)))
+
+    # 3a. 有外部镜头片段时优先用片段：按镜找 media/SN-01.mp4 等，缺失的镜仍用信息卡
+    $mediaPath = ''
+    if ($MediaDir) {
+        $mediaPath = (Resolve-Path -LiteralPath $MediaDir).Path
+    } elseif (Test-Path -LiteralPath (Join-Path $taskPath 'media')) {
+        $mediaPath = Join-Path $taskPath 'media'
+    }
+    $clipCount = 0
+    if ($mediaPath -and -not $ForceCards) {
+        foreach ($shot in $shots) {
+            if (Find-ShotClip $mediaPath $shot.No) { $clipCount++ }
+        }
+    }
+    if ($clipCount -gt 0) {
+        Write-Host ("  素材模式：{0} 个镜头用外部片段，{1} 个用信息卡" -f $clipCount, ($shots.Count - $clipCount))
+        $segLines = New-Object System.Collections.Generic.List[string]
+        if ($titleImage) {
+            $titleSeg = Join-Path $framesDir 'seg-title.mp4'
+            New-VideoSegment $titleImage 2 $titleSeg $Ffmpeg -Still
+            $segLines.Add("file '$titleSeg'")
+        }
+        foreach ($shot in $shots) {
+            $card = Join-Path $framesDir ("shot-{0:D2}.png" -f $shot.No)
+            $clip = if ($mediaPath -and -not $ForceCards) { Find-ShotClip $mediaPath $shot.No } else { '' }
+            $seg = Join-Path $framesDir ("seg-{0:D2}.mp4" -f $shot.No)
+            if ($clip) {
+                New-VideoSegment $clip $shot.RenderSeconds $seg $Ffmpeg
+                Write-Host ("  SN {0:D2} 用片段 {1}" -f $shot.No, (Split-Path -Leaf $clip))
+            } else {
+                New-VideoSegment $card $shot.RenderSeconds $seg $Ffmpeg -Still
+            }
+            $segLines.Add("file '$seg'")
+        }
+        $listPath = Join-Path $framesDir 'concat-segments.txt'
+        [IO.File]::WriteAllLines($listPath, $segLines, (New-Object System.Text.UTF8Encoding($false)))
+    } elseif ($mediaPath) {
+        Write-Host ("  media 目录没有匹配的镜头片段：{0}" -f $mediaPath)
+    }
 
     # 3b. 导出 SRT 字幕（时间轴按实际画面时长，片头有封面时从第 2 秒开始）
     $srtPath = [IO.Path]::ChangeExtension($Output, '.srt')
