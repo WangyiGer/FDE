@@ -18,6 +18,7 @@
 │  └─ 角色能力训练清单.md  待补训练材料清单
 ├─ scripts/                可执行脚本（全部按脚本位置自解析路径，不写死盘符）
 │  ├─ start-team.ps1       拉起 Ollama + Gateway + 校验 + 列 Agent
+│  ├─ open-workbench.ps1   一键入口：确保运行时在线并打开看板（桌面快捷方式调它）
 │  ├─ run-task.ps1         8 阶段流水线（含 05/06/07 脚本生成分支）
 │  ├─ check-artifact.ps1   结构闸门（按阶段硬校验，退出码 0/1）
 │  ├─ verify-acceptance.ps1 真实任务验收复核（产物+闸门+账本+回归+看板）
@@ -40,6 +41,8 @@
 ```
 
 ## 快速开始
+
+想直接看结果：双击桌面 **「FDE 数字员工团队」** 快捷方式，会自动确认 Ollama/Gateway 在线并打开线上看板（等价命令 `pwsh -File .\scripts\open-workbench.ps1`）。
 
 ```powershell
 # 1. 拉齐依赖（Ollama、Gateway、配置校验、Agent 清单）

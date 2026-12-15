@@ -1,5 +1,19 @@
 # 变更记录
 
+## 0.6.1 — 2026-12-15 10:30（桌面一键入口 + Ollama 自启修复）
+
+### 变更
+
+- 新增 `scripts/open-workbench.ps1`：先探 Ollama（`11434`）和 Gateway（`18789`），缺哪个拉哪个，然后打开线上看板；`-NoOpen` 只做健康检查。
+- 新增 `D:\develop\fde-workbench.vbs`（隐藏窗口跑上面的脚本）与桌面快捷方式 **「FDE 数字员工团队」**（`wscript //B` → VBS，工作目录 `K:\FDE`）。
+- **修 `FDE Ollama Serve` 计划任务**：原动作把引号包进了 `Execute`（`"…\ollama.exe"`），且只有一个 2026-12-12 23:58 的一次性触发器，所以 `LastTaskResult=1`、永不重跑。改为 `Execute=ollama.exe`、`Arguments=serve`、触发器 `AtLogOn`、`MultipleInstances=IgnoreNew`、不设执行时限。
+- README 目录树与「快速开始」、运维手册「每天怎么开工」补上一键入口说明。
+
+### 验证
+
+- `open-workbench.ps1 -NoOpen` 输出 `Gateway: live   Ollama: ready`，退出码 0。
+- 任务改完后 `Get-ScheduledTask` 触发器类型为 `MSFT_TaskLogonTrigger`，`FDE Ollama Serve` 为 Ready；Ollama 当前 8 个模型可用。
+
 ## 0.6.0 — 2026-12-15 10:10（整体迁到 K 盘，去掉盘符硬编码）
 
 ### 变更
