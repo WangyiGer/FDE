@@ -1,6 +1,6 @@
 # build-dashboard.ps1 — 把运行记录和产出正文灌进模板，生成单文件看板
-# 用法： pwsh -File "E:\FDE\scripts\build-dashboard.ps1"
-# 产物： E:\FDE\dashboard\index.html（file:// 直接双击可用，不依赖 fetch）
+# 用法： pwsh -File "K:\FDE\scripts\build-dashboard.ps1"
+# 产物： K:\FDE\dashboard\index.html（file:// 直接双击可用，不依赖 fetch）
 
 param(
     [string]$Root = ''
@@ -55,10 +55,12 @@ $artJson = ConvertTo-Json -InputObject $artifacts -Depth 4 -Compress
 if ($artJson -eq 'null') { $artJson = '{}' }
 
 # ---------- 元信息 ----------
-# 运行环境快照：E 盘健康、D 盘备份时效、ffmpeg、Git 远端；只做展示，不影响看板数据。
-$eVol = Get-Volume -DriveLetter E -ErrorAction SilentlyContinue
-$eHealth = if ($eVol) { [string]$eVol.HealthStatus } else { '未知' }
-$eFreeGB = if ($eVol) { [math]::Round($eVol.SizeRemaining / 1GB, 1) } else { $null }
+# 运行环境快照：项目盘健康、D 盘备份时效、ffmpeg、Git 远端；只做展示，不影响看板数据。
+# 盘符不写死，跟着脚本所在位置走（E → K 迁移后无需再改脚本）。
+$rootDrive = (Split-Path -Qualifier $Root) -replace ':',''
+$projVol = Get-Volume -DriveLetter $rootDrive -ErrorAction SilentlyContinue
+$driveHealth = if ($projVol) { [string]$projVol.HealthStatus } else { '未知' }
+$driveFreeGB = if ($projVol) { [math]::Round($projVol.SizeRemaining / 1GB, 1) } else { $null }
 
 $backupLog = 'D:\FDE-data\backup.log'
 $backupAt = ''
@@ -137,8 +139,9 @@ $meta = [ordered]@{
         @{ id = 'ai-baobiao'; role = '数据分析师' }
     )
     system      = [ordered]@{
-        eHealth        = $eHealth
-        eFreeGB        = $eFreeGB
+        drive          = $rootDrive
+        driveHealth    = $driveHealth
+        driveFreeGB    = $driveFreeGB
         backupAt       = $backupAt
         backupAgeHours = $backupAgeHours
         ffmpeg         = $ffmpegExists

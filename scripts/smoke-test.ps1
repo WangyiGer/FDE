@@ -1,7 +1,7 @@
 # smoke-test.ps1 — 用真实任务的 03/04 做一次“05 封面 + 06 分镜动画”冒烟测试
 #
 # 用法：
-#   pwsh -File "E:\FDE\scripts\smoke-test.ps1"
+#   pwsh -File "K:\FDE\scripts\smoke-test.ps1"
 #   pwsh -File "...\smoke-test.ps1" -KeepTask     # 保留测试任务目录，便于排查
 #
 # 说明：

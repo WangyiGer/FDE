@@ -1,4 +1,4 @@
-# verify-backup.ps1 — 校验 D 盘项目备份与 E 盘源文件是否逐字节一致
+# verify-backup.ps1 — 校验 D 盘项目备份与项目盘源文件是否逐字节一致
 # 用法： pwsh -NoProfile -File .\scripts\verify-backup.ps1 [-Quick] [-Sample 100]
 # 逻辑：先比对文件清单（源有备份无 / 备份有源无），再逐文件 SHA256；不创建临时目录
 # 退出码：0 一致；1 有缺失/多余/差异；2 备份目录不存在

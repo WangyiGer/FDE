@@ -1,5 +1,24 @@
 # 变更记录
 
+## 0.6.0 — 2026-12-15 10:10（整体迁到 K 盘，去掉盘符硬编码）
+
+### 变更
+
+- **项目根从 `E:\FDE` 迁到 `K:\FDE`**：E 盘（USB 机械盘）坏块与 UASPStor 重置导致 Gateway 无法稳定监听，K 盘为本地 `Healthy` 盘、约 374.6 GB 空闲。复制后校验 2463 个文件 / 85.8 MB，`.git` 历史完整（HEAD `720c515`）。
+- `openclaw.json` 的 9 条 `agents.entries.*.workspace` 改为 `K:\FDE\workspace-*`，改前备份 `openclaw.json.bak-k-migrate-20261215-094343`。
+- **脚本不再写死盘符**：`backup-project.ps1`、`build-dashboard.ps1`、`start-team.ps1`、`verify-backup.ps1` 统一按 `$PSScriptRoot` 反推所在卷；看板元信息键 `eHealth/eFreeGB` → `drive/driveHealth/driveFreeGB`，`template.html` 的 `renderEnv()` 同步改为动态盘符。
+- `watchdog.ps1` 的 Gateway 重启分支改为「计划任务存在才 `schtasks`，否则杀 `gateway --port 18789` 僵尸进程 + `wscript //B D:\develop\fde-gateway.vbs`，最后兜底 `cmd /c gateway.cmd`」。
+- 新增 `D:\develop\fde-gateway.vbs` 与启动文件夹 `FDE Gateway.vbs`：`OpenClaw Gateway` 计划任务因 ACL 残留无法重建（Access denied），改用登录自启。
+- `fde-backup.vbs`、`fde-watchdog.vbs` 路径改为 `K:\FDE\scripts\...`；`FDE Backup`、`FDE Watchdog` 两个计划任务已重建并 Ready。
+- 文档全量对齐 K 盘：README、架构说明、团队总览、运维手册、`scripts/README.md`、参考项目清单，`docs\运行位置与迁移记录.md` 重写为「D→E→K」两次迁移的完整记录。
+
+### 验证
+
+- Gateway `/health` → `{"ok":true,"status":"live"}`；`openclaw status` 显示 Agents 9、sessions 82。
+- 9 个 workspace 目录逐个 `Test-Path` 为 True；4 个改动脚本 `Parser::ParseFile` 语法全 OK。
+- `FDE Backup` 实跑 `LastTaskResult=0`，日志 `2026-12-15 09:50:20 ok: source=1618 files, backup=1618 files, 45.2 MB`。
+- `selftest.ps1 -SkipRuntime` 与 `verify-acceptance.ps1` 在 K 盘复跑通过（详见本轮验收记录）。
+
 ## 0.5.9 — 2026-12-13 04:22（旁白按 04 时长压缩）
 
 ### 变更

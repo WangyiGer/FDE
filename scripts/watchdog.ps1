@@ -43,10 +43,31 @@ if (-not $ol) {
 if (-not $gw) {
     if ($DryRun) { Write-Log 'dry-run: would restart OpenClaw Gateway' }
     else {
-        & schtasks /end /tn 'OpenClaw Gateway' *> $null
-        Start-Sleep -Seconds 3
-        & schtasks /run /tn 'OpenClaw Gateway' *> $null
-        Write-Log 'restart issued: OpenClaw Gateway'
+        # 计划任务 'OpenClaw Gateway' 可能因权限不在（当前用户无法注册），此时退回 VBS 隐藏启动。
+        $taskName = 'OpenClaw Gateway'
+        $hasTask = $false
+        try { $hasTask = [bool](Get-ScheduledTask -TaskName $taskName -ErrorAction Stop) } catch { $hasTask = $false }
+
+        if ($hasTask) {
+            & schtasks /end /tn $taskName *> $null
+            Start-Sleep -Seconds 3
+            & schtasks /run /tn $taskName *> $null
+            Write-Log 'restart issued: OpenClaw Gateway (task)'
+        } else {
+            # 先清掉僵死的 gateway 进程，避免两个实例互相抢 18789
+            Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+                Where-Object { $_.CommandLine -and $_.CommandLine -match 'gateway\s+--port\s+18789' } |
+                ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
+            Start-Sleep -Seconds 2
+            $launcher = 'D:\develop\fde-gateway.vbs'
+            if (Test-Path -LiteralPath $launcher) {
+                & wscript.exe //B $launcher
+                Write-Log 'restart issued: gateway via fde-gateway.vbs'
+            } else {
+                Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c','"C:\Users\WYG\.openclaw\gateway.cmd"' -WindowStyle Hidden
+                Write-Log 'restart issued: gateway.cmd'
+            }
+        }
     }
 }
 

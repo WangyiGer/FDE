@@ -1,6 +1,6 @@
 # 启动团队（FDE AI 短视频获客数字员工团队）
 # 一键把运行前置条件拉齐：Ollama -> OpenClaw Gateway -> 健康检查 -> 列出 9 个 Agent
-# 用法： pwsh -File "E:\FDE\scripts\start-team.ps1"
+# 用法： pwsh -File "K:\FDE\scripts\start-team.ps1"
 # 可重复执行，已经在跑的不会重复拉起。
 
 $ErrorActionPreference = 'Continue'
@@ -22,15 +22,16 @@ function Test-Http([string]$Url, [int]$TimeoutSec = 4) {
 # ---------- 0. 存储与备份 ----------
 Write-Host '[0/4] 存储与备份...'
 try {
-    $vol = Get-Volume -DriveLetter E -ErrorAction Stop
+    $rootDrive = (Split-Path -Qualifier (Split-Path $PSScriptRoot -Parent)) -replace ':',''
+    $vol = Get-Volume -DriveLetter $rootDrive -ErrorAction Stop
     $freeGB = [math]::Round($vol.SizeRemaining / 1GB, 1)
     if ($vol.HealthStatus -eq 'Healthy') {
-        Write-Host "  E 盘正常（$($vol.HealthStatus)），剩余 ${freeGB} GB"
+        Write-Host "  $rootDrive 盘正常（$($vol.HealthStatus)），剩余 ${freeGB} GB"
     } else {
-        Write-Host "  [警告] E 盘状态 $($vol.HealthStatus)，剩余 ${freeGB} GB；D 盘备份是兜底"
+        Write-Host "  [警告] $rootDrive 盘状态 $($vol.HealthStatus)，剩余 ${freeGB} GB；D 盘备份是兜底"
     }
 } catch {
-    Write-Host "  [警告] 读不到 E 盘状态：$($_.Exception.Message)"
+    Write-Host "  [警告] 读不到项目盘状态：$($_.Exception.Message)"
 }
 
 $backupDir = 'D:\FDE-data\backup-current'
@@ -116,4 +117,4 @@ Write-Host ''
 Write-Host '注意：'
 Write-Host '  - 不要用 openclaw gateway stop --force（会连带杀掉沙箱 Node，导致整台设备离线）'
 Write-Host '  - 设备重连后 Ollama 经常一起掉，重跑本脚本即可'
-Write-Host '  - 运行目录在 E:\FDE，D:\FDE-data\root 为回滚备份'
+Write-Host '  - 运行目录在 K:\FDE，D:\FDE-data\root 为回滚备份'

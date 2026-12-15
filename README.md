@@ -13,7 +13,7 @@
 │  ├─ 架构说明.md          技术栈与实现细节
 │  ├─ 团队总览.md          交付与验收总览（含历次演练结论）
 │  ├─ 运维手册.md          启动、排障、迁移、改配置规矩
-│  ├─ 运行位置与迁移记录.md 当前项目根、E 盘风险与回滚步骤
+│  ├─ 运行位置与迁移记录.md 当前项目根、迁移历史与回滚步骤
 │  ├─ 参考项目清单.md      外部参考仓库分析
 │  └─ 角色能力训练清单.md  待补训练材料清单
 ├─ scripts/                可执行脚本（全部按脚本位置自解析路径，不写死盘符）
@@ -100,7 +100,7 @@ pwsh -File .\scripts\backup-project.ps1
 
 ## 当前状态
 
-- **项目根已迁至 `E:\FDE`**（2026-12-13）：9 个 Agent workspace 已切换并在 Gateway 热加载生效；`D:\FDE-data\root` 保留为回滚备份。E 盘存在坏块与 USB 掉线风险，详见 `docs/运行位置与迁移记录.md`。
+- **项目根已迁至 `K:\FDE`**（2026-12-15）：K 盘是新的本地盘（约 375 GB 空闲、Healthy），9 个 Agent workspace 已切换到 `K:\FDE\workspace-*` 并重启生效；`D:\FDE-data\root` 保留为回滚备份，`D:\FDE-data\backup-current` 继续做每 6 小时镜像。旧的 E 盘带坏块/USB 掉线风险，已退役，详见 `docs/运行位置与迁移记录.md`。
 - 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
@@ -108,4 +108,4 @@ pwsh -File .\scripts\backup-project.ps1
 - 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图、带片头动效的 48 秒静音分镜动画、48 秒中文旁白版（`06-storyboard-voice.mp4`，按 04 计划压缩到 49 秒内）和带 SRT/manifest 的发布包，但还没有接入实拍素材的完整成片；平台 API 发布未接。
 - 质量数据见 `data/runs.jsonl`（**75 条**）与看板。
 - **远端仓库**：`https://github.com/WangyiGer/FDE`（private）；本机 `origin` 用 SSH `git@github.com:WangyiGer/FDE.git`，`master` 跟踪 `origin/master`；`config/`、`workspace-*/`、`reference/` 等敏感目录不入库。
-- **看板**新增“运行环境”快照（E 盘健康/剩余、D 盘备份时效、ffmpeg、Git 远端）和“媒体与发布”面板（最近任务的旁白/静音分镜、封面/字幕、发布包）；`.github/workflows/ci.yml` 在 `windows-latest` 跑静态自检。
+- **看板**新增“运行环境”快照（项目盘健康/剩余、D 盘备份时效、ffmpeg、Git 远端）和“媒体与发布”面板（最近任务的旁白/静音分镜、封面/字幕、发布包）；盘符由脚本动态识别，换盘不用改代码；`.github/workflows/ci.yml` 在 `windows-latest` 跑静态自检。

@@ -580,8 +580,9 @@ function renderEnv(){
   if (!grid) return;
   const s = META.system || {};
   const age = (typeof s.backupAgeHours === 'number') ? s.backupAgeHours : null;
+  const drive = s.drive || '项目盘';
   const cards = [
-    { k:'E 盘', v:s.eHealth || '未知', f:`剩余 ${s.eFreeGB ?? '—'} GB`, cls:(s.eHealth === 'Healthy' ? 'ok' : 'warn') },
+    { k:`${drive} 盘`, v:s.driveHealth || '未知', f:`剩余 ${s.driveFreeGB ?? '—'} GB`, cls:(s.driveHealth === 'Healthy' ? 'ok' : 'warn') },
     { k:'D 盘备份', v:(age === null ? '无记录' : `${age} 小时前`), f:(s.backupAt || 'backup.log 未找到'), cls:(age !== null && age <= 8 ? 'ok' : 'warn') },
     { k:'FFmpeg', v:(s.ffmpeg ? '可用' : '缺失'), f:'D:\\develop\\ffmpeg', cls:(s.ffmpeg ? 'ok' : 'warn') },
     { k:'Git 远端', v:(s.gitCommit || '—'), f:(s.gitRemote || '未配置 origin'), cls:(s.gitRemote ? 'ok' : 'warn') }

@@ -1,4 +1,4 @@
-# backup-project.ps1 — 把 E:\FDE 增量镜像到 D 盘，防 E 盘突然读不出来
+# backup-project.ps1 — 把项目盘（当前 K:\FDE）增量镜像到 D 盘，防项目盘突然读不出来
 # 用法： pwsh -NoProfile -File .\scripts\backup-project.ps1 [-Destination D:\FDE-data\backup-current] [-DryRun]
 # 逻辑：流水线在跑就跳过；否则 robocopy /MIR，只镜像项目文件，排除 _scratch、archive\logs 和日志
 # 退出码：0 成功；1 复制失败；2 因流水线在跑跳过
@@ -30,12 +30,13 @@ if (Test-PipelineBusy) {
 }
 
 try {
-    $vol = Get-Volume -DriveLetter E -ErrorAction Stop
+    $drive = (Split-Path -Qualifier $root) -replace ':',''
+    $vol = Get-Volume -DriveLetter $drive -ErrorAction Stop
     if ($vol.HealthStatus -ne 'Healthy') {
-        Write-Log ("warn: E health={0}, free={1:N1} GB" -f $vol.HealthStatus, ($vol.SizeRemaining / 1GB))
+        Write-Log ("warn: {0} health={1}, free={2:N1} GB" -f $drive, $vol.HealthStatus, ($vol.SizeRemaining / 1GB))
     }
 } catch {
-    Write-Log "warn: cannot query E volume: $($_.Exception.Message)"
+    Write-Log "warn: cannot query project volume: $($_.Exception.Message)"
 }
 
 if ($DryRun) {
