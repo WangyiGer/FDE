@@ -25,6 +25,12 @@ function Test-PipelineBusy {
     $procs = Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue
     return [bool]($procs | Where-Object { $_.CommandLine -and $_.CommandLine -match 'run-task\.ps1' })
 }
+function Get-GwProcs {
+    try {
+        return @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -and $_.CommandLine -match 'gateway\s+--port\s+18789' })
+    } catch { return @() }
+}
 
 $gw = Test-Gw
 $ol = Test-Ollama
@@ -54,18 +60,26 @@ if (-not $gw) {
             & schtasks /run /tn $taskName *> $null
             Write-Log 'restart issued: OpenClaw Gateway (task)'
         } else {
-            # 先清掉僵死的 gateway 进程，避免两个实例互相抢 18789
-            Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-                Where-Object { $_.CommandLine -and $_.CommandLine -match 'gateway\s+--port\s+18789' } |
-                ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
-            Start-Sleep -Seconds 2
-            $launcher = 'D:\develop\fde-gateway.vbs'
-            if (Test-Path -LiteralPath $launcher) {
-                & wscript.exe //B $launcher
-                Write-Log 'restart issued: gateway via fde-gateway.vbs'
+            $gwProcs = Get-GwProcs
+            $starting = $false
+            foreach ($p in $gwProcs) {
+                if ($p.CreationDate -and ((Get-Date) - $p.CreationDate).TotalSeconds -lt 150) { $starting = $true }
+            }
+            if ($starting) {
+                # 冷启动要 1-2 分钟：进程是新的就别杀，交给下面轮询等它监听
+                Write-Log 'gateway process is starting, wait instead of restart'
             } else {
-                Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c','"C:\Users\WYG\.openclaw\gateway.cmd"' -WindowStyle Hidden
-                Write-Log 'restart issued: gateway.cmd'
+                # 先清掉僵死的 gateway 进程，避免两个实例互相抢 18789
+                $gwProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
+                Start-Sleep -Seconds 2
+                $launcher = 'D:\develop\fde-gateway.vbs'
+                if (Test-Path -LiteralPath $launcher) {
+                    & wscript.exe //B $launcher
+                    Write-Log 'restart issued: gateway via fde-gateway.vbs'
+                } else {
+                    Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c','"C:\Users\WYG\.openclaw\gateway.cmd"' -WindowStyle Hidden
+                    Write-Log 'restart issued: gateway.cmd'
+                }
             }
         }
     }
@@ -73,7 +87,7 @@ if (-not $gw) {
 
 if ($DryRun) { exit 0 }
 
-$deadline = (Get-Date).AddSeconds(90)
+$deadline = (Get-Date).AddSeconds(180)
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 10
     if ((Test-Gw) -and (Test-Ollama)) { Write-Log 'recovered'; exit 0 }

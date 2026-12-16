@@ -1,6 +1,6 @@
 # 启动团队（FDE AI 短视频获客数字员工团队）
 # 一键把运行前置条件拉齐：Ollama -> OpenClaw Gateway -> 健康检查 -> 列出 9 个 Agent
-# 用法： pwsh -File "K:\FDE\scripts\start-team.ps1"
+# 用法： pwsh -File "D:\WangyiGer\FDE\scripts\start-team.ps1"
 # 可重复执行，已经在跑的不会重复拉起。
 
 $ErrorActionPreference = 'Continue'
@@ -88,9 +88,24 @@ if (Test-Http 'http://127.0.0.1:11434/api/tags') {
 
 # ---------- 2. Gateway ----------
 if (-not (Test-Http $healthUrl)) {
-    Write-Host '[2/4] Gateway 未监听 18789，正在通过计划任务拉起...'
-    schtasks /run /tn $gatewayTask | Out-Null
-    for ($i = 0; $i -lt 30; $i++) {
+    $hasGwTask = $false
+    try { $hasGwTask = [bool](Get-ScheduledTask -TaskName $gatewayTask -ErrorAction Stop) } catch { $hasGwTask = $false }
+    $gwVbs = 'D:\develop\fde-gateway.vbs'
+    $gwProcs = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -and $_.CommandLine -match 'gateway\s+--port\s+18789' })
+    if ($gwProcs.Count -gt 0) {
+        Write-Host '[2/4] Gateway 进程已存在但尚未监听，等待冷启动完成（不重复拉起）...'
+    } elseif ($hasGwTask) {
+        Write-Host '[2/4] Gateway 未监听 18789，正在通过计划任务拉起...'
+        schtasks /run /tn $gatewayTask | Out-Null
+    } elseif (Test-Path -LiteralPath $gwVbs) {
+        Write-Host '[2/4] Gateway 未监听 18789，正在通过 VBS 隐藏拉起（冷启动约 1-2 分钟）...'
+        Start-Process -FilePath 'wscript.exe' -ArgumentList '//B', "`"$gwVbs`"" -WindowStyle Hidden
+    } else {
+        Write-Host '[2/4] Gateway 未监听 18789，直接启动 gateway.cmd...'
+        Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c','"C:\Users\WYG\.openclaw\gateway.cmd"' -WindowStyle Hidden
+    }
+    for ($i = 0; $i -lt 45; $i++) {
         Start-Sleep -Seconds 4
         if (Test-Http $healthUrl) { break }
     }
@@ -117,4 +132,4 @@ Write-Host ''
 Write-Host '注意：'
 Write-Host '  - 不要用 openclaw gateway stop --force（会连带杀掉沙箱 Node，导致整台设备离线）'
 Write-Host '  - 设备重连后 Ollama 经常一起掉，重跑本脚本即可'
-Write-Host '  - 运行目录在 K:\FDE，D:\FDE-data\root 为回滚备份'
+Write-Host '  - 运行目录在 D:\WangyiGer\FDE，D:\FDE-data\root 为回滚备份'

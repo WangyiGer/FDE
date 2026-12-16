@@ -103,7 +103,7 @@ pwsh -File .\scripts\backup-project.ps1
 
 ## 当前状态
 
-- **项目根已迁至 `K:\FDE`**（2026-12-15）：K 盘是新的本地盘（约 375 GB 空闲、Healthy），9 个 Agent workspace 已切换到 `K:\FDE\workspace-*` 并重启生效；`D:\FDE-data\root` 保留为回滚备份，`D:\FDE-data\backup-current` 继续做每 6 小时镜像。旧的 E 盘带坏块/USB 掉线风险，已退役，详见 `docs/运行位置与迁移记录.md`。
+- **项目根位于 `D:\WangyiGer\FDE`**（2026-12-16 从 `D:\FDE-data\backup-current` 恢复到 D 盘；原 K 盘/E 盘已不在系统中）：9 个 Agent workspace、启动脚本（`D:\develop\fde-*.vbs`）和计划任务都已指向新路径；`D:\FDE-data\root` 保留为旧回滚副本，`D:\FDE-data\backup-current` 继续做每 6 小时镜像。注意备份与项目现在同在一块物理 NVMe 的 D 分区上，异地/移动硬盘备份待补，详见 `docs\运行位置与迁移记录.md`。
 - 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。

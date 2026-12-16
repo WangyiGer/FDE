@@ -7,10 +7,10 @@
  *   例如 payload/windows/C/Users/WYG/.openclaw/openclaw.json
  *        payload/windows/E/FDE/workspace-main/AGENTS.md
  * 直接解压出来的路径不是真实路径，需要按"平台 + 绝对路径"还原，并支持根路径重映射
- * （例如源机 D:\FDE-data\root 在目标机要落到 K:\FDE）。
+ * （例如源机 D:\FDE-data\root 在目标机要落到 D:\WangyiGer\FDE）。
  *
  * 用法：
- *   node activate-restored.cjs --staging <解压目录> --root-map "D:\FDE-data\root=K:\FDE" [--dry-run] [--force] [--report <json>]
+ *   node activate-restored.cjs --staging <解压目录> --root-map "D:\FDE-data\root=D:\WangyiGer\FDE" [--dry-run] [--force] [--report <json>]
  *   node activate-restored.cjs --archive <tar.gz> --staging <目录> [...]   # 自动 tar -xzf
  *
  * 退出码：0 成功（无冲突/错误）；1 有冲突或错误；2 参数错误

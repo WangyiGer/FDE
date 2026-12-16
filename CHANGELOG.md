@@ -1,5 +1,25 @@
 # 变更记录
 
+## 0.6.2 — 2026-12-16 14:20（项目恢复到 D:\WangyiGer\FDE + Gateway 冷启动加固 + VBS 编码修复）
+
+### 变更
+
+- **项目恢复到 `D:\WangyiGer\FDE`**：原 K/E 盘已不在系统中（机器只剩一块 NVMe 的 C/D 分区），从 `D:\FDE-data\backup-current`（0.6.1 / HEAD `0836a07`）robocopy 恢复：**2342 文件 / 84,959,077 字节**源/目标一致，`.git` 历史完整、`origin git@github.com:WangyiGer/FDE.git` 未变。
+- `openclaw.json` 的 9 条 `agents.entries.*.workspace` → `D:\WangyiGer\FDE\workspace-*`（改前备份 `openclaw.json.bak-d-migrate-20261216-135025`，9 个目录 `exists=True`）。
+- `D:\develop\fde-backup.vbs`、`fde-watchdog.vbs`、`fde-workbench.vbs`、`fde-run-06.cmd`、`fde-run-07.cmd`、`fde-run-real.cmd` 改为新项目根；重建启动文件夹 `FDE Gateway.vbs`；桌面快捷方式工作目录改为 `D:\WangyiGer\FDE`。
+- 计划任务 `FDE Backup`（每 6 小时）、`FDE Watchdog`（每 15 分钟）在换盘后丢失，已重建为 Ready；`FDE Ollama Serve` 保持原样。
+- **修复 VBS 启动器中文注释导致 Gateway 起不来**：`D:\develop\fde-gateway.vbs`、`fde-watchdog.vbs` 和启动项 `FDE Gateway.vbs` 首行是 UTF-8 中文注释，`wscript` 在中文 Windows 按 ANSI(GBK) 解析会把注释行与下一行 `Set sh = ...` 一起吞掉，报 `Object required: 'sh'`；这就是之前 open-workbench 显示 `Gateway: down` 的根因。5 个 VBS 全部改为纯 ASCII（英文注释），`cscript` 语法校验逐个通过。
+- **`scripts/open-workbench.ps1`**：Ollama 等待 15→30s；Gateway 等待 20→150s（`-WaitSeconds` 可调）；检测到 Gateway 进程已在（冷启动中）时只等待不重复拉起；两者都在线返回 0、否则返回 1。
+- **`scripts/watchdog.ps1`**：Gateway 进程创建不足 150s 视为冷启动中，只等待不杀；恢复轮询 90→180s。
+- **`scripts/start-team.ps1`**：Gateway 拉起不再只依赖不存在的 `OpenClaw Gateway` 计划任务，任务缺失时依次回退 `D:\develop\fde-gateway.vbs` / `gateway.cmd`，进程已在时只等不重复拉起；等待 120→180s。
+- 文档路径统一：README、架构说明、团队总览、运维手册、参考项目清单、`scripts/README.md` 及脚本注释里的 `K:\FDE` 全部改为 `D:\WangyiGer\FDE`；`docs\运行位置与迁移记录.md` 新增「迁移 3：K 盘 → D:\WangyiGer\FDE」，并记入单盘风险与回滚步骤。
+
+### 验证
+
+- `selftest.ps1 -SkipRuntime` 11/11；`verify-acceptance.ps1` 33/33（含 Gateway live / Ollama 可用）；`smoke-test.ps1` 通过（封面 34.3 KB / 分镜动画 647.1 KB / 账本 75 条未写入）。
+- 真实模型调用：`run-task.ps1 -TaskId TEST-MODEL-20261216-1405 -Stages wenan`（`local/qwen3-4b-32k`，经 Gateway + Ollama）产出 `02-wenan.md`（2.4 KB，7 行分段表 + 钩子/结构判断），耗时 474s；验证后已清理测试任务目录，账本保持 75 条。
+- `open-workbench.ps1 -NoOpen` → `Gateway: live   Ollama: ready`（exit 0）；`watchdog.ps1 -DryRun` exit 0；全部 `.ps1` 语法检查 0 错误。
+- Gateway 冷启动实测：杀掉全部 gateway 进程后 `wscript //B D:\develop\fde-gateway.vbs`，**88.5 秒**后 `/health` 返回 `{"ok":true,"status":"live"}`（`--task-supervisor` 先起 supervisor 再派生监听进程，期间 `/health` 拒绝连接）。
 ## 0.6.1 — 2026-12-15 10:30（桌面一键入口 + Ollama 自启修复）
 
 ### 变更

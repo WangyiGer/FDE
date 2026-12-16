@@ -1,7 +1,7 @@
 # run-task.ps1 — 按角色流水线跑一条短视频任务，产出物落到 tasks\<任务号>\
 #
 # 用法：
-#   pwsh -File "K:\FDE\scripts\run-task.ps1" -TaskId DEMO-20261212-001 -Stages wenan,cehua
+#   pwsh -File "D:\WangyiGer\FDE\scripts\run-task.ps1" -TaskId DEMO-20261212-001 -Stages wenan,cehua
 #   pwsh -File "...\run-task.ps1" -TaskId FDE-001 -Account dy17q6kix5xs -Topic "FDE 招生" -Stages all
 #
 # 说明：
