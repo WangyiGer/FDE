@@ -7,13 +7,13 @@
 # 说明：
 #   - 解析 04-jiaoben.md 的七列表格（镜号/景别/画面/动作/口播/字幕/时长），每镜生成一张信息卡；
 #   - 片头用 05-cover.png（没有就用纯色标题卡），按每镜时长拼接成 animatic（分镜动画），不是实拍成片；
-#   - 依赖 ffmpeg：默认 D:\develop\ffmpeg\ffmpeg.exe，找不到回退 PATH；
+#   - 依赖 ffmpeg：路径来自 scripts\fde.config.json（tools.ffmpeg），找不到回退 PATH；
 #   - 临时帧放在 %TEMP%，默认生成后删除，不往项目里留垃圾。
 
 param(
     [Parameter(Mandatory = $true)][string]$TaskDir,
     [string]$Output = '',
-    [string]$Ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe',
+    [string]$Ffmpeg = '',
     [switch]$Narrate,
     [switch]$NoFitNarration,
     [string]$Voice = 'Microsoft Huihui Desktop',
@@ -28,6 +28,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+if (-not $Ffmpeg) { $Ffmpeg = [string](Resolve-FdeTool ffmpeg) }
 
 $taskPath = (Resolve-Path -LiteralPath $TaskDir).Path
 if ($Fps -notin @(24, 25, 30)) { throw 'Fps 只支持 24/25/30' }
@@ -38,9 +40,8 @@ if (-not $Output) {
     $Output = Join-Path $taskPath $(if ($Narrate) { '06-storyboard-voice.mp4' } else { '06-storyboard.mp4' })
 }
 
-if (-not (Test-Path -LiteralPath $Ffmpeg)) {
-    $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
-    if ($cmd) { $Ffmpeg = $cmd.Source } else { throw '找不到 ffmpeg：请把 ffmpeg.exe 放到 D:\develop\ffmpeg\ 或加入 PATH' }
+if (-not $Ffmpeg -or -not (Test-Path -LiteralPath $Ffmpeg)) {
+    throw '找不到 ffmpeg：检查 scripts\fde.config.json 的 tools.ffmpeg 或把 ffmpeg 加入 PATH'
 }
 
 $synth = $null

@@ -7,6 +7,13 @@ param([switch]$DryRun)
 
 $root = Split-Path $PSScriptRoot -Parent
 $log = Join-Path $root 'data\watchdog.log'
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+$cfg = Get-FdeConfig
+$healthUrl = [string]$cfg.urls.gatewayHealth
+$ollamaUrl = [string]$cfg.urls.ollamaTags
+$ollamaExe = [string]$cfg.tools.ollama
+$gatewayVbs = [string]$cfg.launchers.gatewayVbs
+$gatewayCmd = [string]$cfg.launchers.gatewayCmd
 
 function Write-Log([string]$m) {
     $line = "{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m
@@ -16,10 +23,10 @@ function Write-Log([string]$m) {
 }
 
 function Test-Gw {
-    try { return [bool](Invoke-RestMethod 'http://127.0.0.1:18789/health' -TimeoutSec 6).ok } catch { return $false }
+    try { return [bool](Invoke-RestMethod $healthUrl -TimeoutSec 6).ok } catch { return $false }
 }
 function Test-Ollama {
-    try { [void](Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 6); return $true } catch { return $false }
+    try { [void](Invoke-RestMethod $ollamaUrl -TimeoutSec 6); return $true } catch { return $false }
 }
 function Test-PipelineBusy {
     $procs = Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue
@@ -40,8 +47,10 @@ if (Test-PipelineBusy) { Write-Log ("skip restart: pipeline busy (gateway={0} ol
 
 if (-not $ol) {
     if ($DryRun) { Write-Log 'dry-run: would start ollama serve' }
+    elseif (-not $ollamaExe -or -not (Test-Path -LiteralPath $ollamaExe)) { Write-Log "cannot start ollama serve: exe not found ($ollamaExe)" }
     else {
-        Start-Process 'C:\Users\WYG\AppData\Local\Programs\Ollama\ollama.exe' -ArgumentList 'serve' -WindowStyle Hidden -ErrorAction SilentlyContinue
+        Set-FdeOllamaEnv
+        Start-Process $ollamaExe -ArgumentList 'serve' -WindowStyle Hidden -ErrorAction SilentlyContinue
         Write-Log 'started ollama serve'
     }
 }
@@ -72,13 +81,14 @@ if (-not $gw) {
                 # 先清掉僵死的 gateway 进程，避免两个实例互相抢 18789
                 $gwProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
                 Start-Sleep -Seconds 2
-                $launcher = 'D:\develop\fde-gateway.vbs'
-                if (Test-Path -LiteralPath $launcher) {
-                    & wscript.exe //B $launcher
+                if ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
+                    & wscript.exe //B $gatewayVbs
                     Write-Log 'restart issued: gateway via fde-gateway.vbs'
-                } else {
-                    Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c','"C:\Users\WYG\.openclaw\gateway.cmd"' -WindowStyle Hidden
+                } elseif ($gatewayCmd -and (Test-Path -LiteralPath $gatewayCmd)) {
+                    Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c',"`"$gatewayCmd`"" -WindowStyle Hidden
                     Write-Log 'restart issued: gateway.cmd'
+                } else {
+                    Write-Log "cannot restart gateway: launcher not found ($gatewayVbs / $gatewayCmd)"
                 }
             }
         }

@@ -1,5 +1,20 @@
 # 变更记录
 
+## 0.6.4 — 2026-12-16 23:40（GPU 全量卸载提速 + 备份第二目标 + 路径配置集中化）
+
+### 变更
+
+- **本地推理提速（Ollama GPU 全量卸载）**：Ollama 启用 Flash Attention + `q8_0` KV 缓存（用户级环境变量 `OLLAMA_FLASH_ATTENTION=1`、`OLLAMA_KV_CACHE_TYPE=q8_0`，并由 `fde-env.ps1` 的 `Set-FdeOllamaEnv` 在 `open-workbench` / `watchdog` / `start-team` 拉起 Ollama 前注入）。`qwen3-4b-32k`（`num_ctx=32768`）显存占用从 7.9 GB 降到 **5.7 GB**，`ollama ps` 由 `13%/87% CPU/GPU` 变为 **`100% GPU`**；短请求 eval 27 → **56.5 tok/s**，加载 22.8 → **8.8 s**。
+- **备份第二目标（离盘/异地）**：`scripts/backup-project.ps1` 新增 `-SecondaryDestination <目录>` 与 `-SkipSecondary`，主镜像成功后再做一次 `robocopy /MIR`；第二目标未配置/不存在/robocopy 码 ≥8 时写 `backup-secondary.log` 并以 **exit 3** 退出（主备份不受影响）。退出码：0 成功 / 1 主备份失败 / 2 流水线忙 / 3 第二目标失败。本机只有一块 NVMe，`backup.secondaryDir` 默认留空（`status.ps1` 显示“未配置第二目标”提醒），插上外接盘后在 `config/fde.local.json` 写 `{"backup":{"secondaryDir":"<盘符>:\\FDE-backup"}}` 即可启用，或临时加 `-SecondaryDestination`。
+- **路径配置集中化**：新增 `scripts/fde.config.json`（仓库默认：备份目录/日志、git/ffmpeg/ollama 路径、Gateway 启动器、Ollama 显存参数、健康检查与看板 URL）与 `scripts/fde-env.ps1`（`Get-FdeConfig` / `Resolve-FdeTool` / `Set-FdeOllamaEnv`）。12 个脚本（`status` / `open-workbench` / `watchdog` / `start-team` / `backup-project` / `verify-backup` / `restore-project` / `build-dashboard` / `build-publish-package` / `render-video` / `render-storyboard` / `verify-acceptance`）不再写死本机路径。覆盖顺序：`FDE_CONFIG` 环境变量指向文件 > `config/fde.local.json`（不入库，深度合并）> `scripts/fde.config.json`；字符串里的 `%LOCALAPPDATA%`、`%USERPROFILE%` 自动展开。
+
+### 验证
+
+- GPU 基准：改前 `ollama ps` 7.9 GB 13%/87% CPU/GPU、eval 27 tok/s、load 22.8 s；改后 5.7 GB 100% GPU、eval 56.5 tok/s、load 8.8 s。经 Gateway 端到端复测（`TEST-OPT-20261216-2300`，已清理）：单次调用 input 26112 / output 9088 tokens、约 366 s（~25 tok/s，此前 407 s / 5436 tokens ≈13.4 tok/s），总耗时 442 s——剩余时间主要被 4B 模型自带的 thinking 输出（5–9k tokens）吃掉；`--thinking off` 与 `/no_think` 对 Qwen3-4B 均无效。
+- 实验并回滚：OpenClaw `agents.defaults.experimental.localModelLean=true` 能把输入从 26112 压到 14760（−43%）、首轮 171 s ≈36 tok/s，但小模型误触发 `tool_call` 进入工具调用死循环，总耗时超 7 分钟仍未完成；已改回 `false` 并重启 Gateway。改配置前备份 `openclaw.json.bak-lean-20261216-231612`。
+- 备份实测：`-DryRun` exit 0（提示 secondary 未配置）；`-SecondaryDestination D:\FDE-data\backup-secondary-test` exit 0（主 1623 文件/45.3 MB/2.0 s，第二目标 1623 文件/45.3 MB/5.4 s）；对该目录 `verify-backup.ps1 -Quick -Sample 50` → checked=50 diff=0；目标父目录不存在 → 主备份 ok、`warn: secondary backup target unavailable`、exit 3。测试目录与测试日志已删除。
+- 配置实测：全部 `.ps1` 语法 0 错误；`FDE_CONFIG` 临时文件覆盖（`secondaryDir=X:\offsite-backup`、`kvCacheType=q4_0`）读回一致；`status.ps1` exit 0（Gateway live、Ollama ready 8 模型、备份 2376 文件/81.2 MB、账本 75 条）。`FDE Ollama Serve` 计划任务拉起的进程是否继承新用户环境变量未验证，日常由 `open-workbench` 等脚本拉起时会显式注入。
+
 ## 0.6.3 — 2026-12-16 14:25（新增运行状态总览 status.ps1）
 
 ### 变更

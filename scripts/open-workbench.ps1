@@ -2,6 +2,7 @@
 # 用法：pwsh -File .\scripts\open-workbench.ps1 [-NoOpen] [-WaitSeconds 150]
 # 说明：Gateway 冷启动（--task-supervisor 派生监听进程）要 1-2 分钟；等待期间若进程已在只等待，
 #       不重复拉起第二个实例，避免两个 gateway 抢 18789。退出码 0=两者都在线，1=有未就绪项。
+#       路径与服务地址统一来自 scripts\fde.config.json（本机可用 config\fde.local.json 覆盖）。
 param(
     [switch]$NoOpen,
     [int]$WaitSeconds = 150
@@ -9,11 +10,13 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
-$dashboardUrl = 'https://vcnzq5h60hsw.doubao.link/app/app_17kt2p02fb3'
-$healthUrl = 'http://127.0.0.1:18789/health'
-$ollamaUrl = 'http://127.0.0.1:11434/api/tags'
-$ollamaExe = 'C:\Users\WYG\AppData\Local\Programs\Ollama\ollama.exe'
-$gatewayVbs = 'D:\develop\fde-gateway.vbs'
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+$cfg = Get-FdeConfig
+$dashboardUrl = [string]$cfg.urls.dashboard
+$healthUrl = [string]$cfg.urls.gatewayHealth
+$ollamaUrl = [string]$cfg.urls.ollamaTags
+$ollamaExe = [string]$cfg.tools.ollama
+$gatewayVbs = [string]$cfg.launchers.gatewayVbs
 
 function Test-Url([string]$Url, [int]$TimeoutSec = 3) {
     try {
@@ -33,10 +36,11 @@ function Test-GatewayProcess {
     }
 }
 
-# 1. Ollama
+# 1. Ollama（启动前带上显存优化参数：flash attention + q8_0 KV cache，让 32k 上下文全量进 GPU）
 if (-not (Test-Url $ollamaUrl 3)) {
     $hasOllama = [bool](Get-Process -Name 'ollama' -ErrorAction SilentlyContinue)
-    if (-not $hasOllama -and (Test-Path -LiteralPath $ollamaExe)) {
+    if (-not $hasOllama -and $ollamaExe -and (Test-Path -LiteralPath $ollamaExe)) {
+        Set-FdeOllamaEnv
         Start-Process -FilePath $ollamaExe -ArgumentList 'serve' -WindowStyle Hidden
     }
     for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; if (Test-Url $ollamaUrl 2) { break } }
@@ -45,7 +49,7 @@ if (-not (Test-Url $ollamaUrl 3)) {
 # 2. Gateway
 if (-not (Test-Url $healthUrl 3)) {
     if (-not (Test-GatewayProcess)) {
-        if (Test-Path -LiteralPath $gatewayVbs) {
+        if ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
             Start-Process -FilePath 'wscript.exe' -ArgumentList '//B', "`"$gatewayVbs`"" -WindowStyle Hidden
         }
     }

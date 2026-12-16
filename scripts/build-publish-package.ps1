@@ -6,16 +6,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
 $taskPath = (Resolve-Path -LiteralPath $TaskDir).Path
 $taskId = Split-Path -Leaf $taskPath
 $f07 = Join-Path $taskPath '07-fabu.md'
 if (-not (Test-Path -LiteralPath $f07)) { throw "找不到 07 发布计划：$f07" }
 
-$ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe'
-if (-not (Test-Path -LiteralPath $ffmpeg)) {
-    $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
-    if ($cmd) { $ffmpeg = $cmd.Source }
-}
+$ffmpeg = [string](Resolve-FdeTool ffmpeg)
+if ($ffmpeg -and -not (Test-Path -LiteralPath $ffmpeg)) { $ffmpeg = $null }
 
 function Get-MediaSeconds([string]$path) {
     if (-not $ffmpeg -or -not (Test-Path -LiteralPath $path)) { return 0 }

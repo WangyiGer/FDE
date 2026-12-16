@@ -90,13 +90,15 @@ pwsh -File .\scripts\smoke-test.ps1
 
 # 7. 项目文件镜像到 D 盘（计划任务 FDE Backup 每 6 小时自动跑）
 pwsh -File .\scripts\backup-project.ps1
+pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination E:\FDE-backup   # 可选：同时镜像到外接盘/异地盘
+pwsh -File .\scripts\verify-backup.ps1 -Quick                                  # 抽查备份
 ```
 
 > 长任务用计划任务拉起时，**不要留未来的触发器**：建任务时把 `/st` 设成已过去的时刻（如 `/sc once /st 00:00 /sd 2000-01-01`），只靠 `schtasks /run` 手动触发，跑完 `schtasks /delete /tn "<任务名>" /f`。否则到点会自动复跑并往账本写脏记录。
 
 ## 工程约定
 
-- **路径不写死盘符**：脚本用 `$PSScriptRoot` 推导项目根；换机器只需保证目录同级结构。
+- **路径不写死盘符**：脚本用 `$PSScriptRoot` 推导项目根；本机路径（备份目录、git/ffmpeg/ollama 路径、Gateway 启动器、URL、Ollama 显存参数）集中在 `scripts/fde.config.json`，由 `scripts/fde-env.ps1` 的 `Get-FdeConfig` 读取。换机器时不改入库文件，只写本机覆盖 `config/fde.local.json`（不入库，深度合并），或用 `FDE_CONFIG` 环境变量指向另一份配置。
 - **临时文件只进 `_scratch/`**：验证性运行放这里，用完即删；不再用假任务号污染 `tasks/` 与 `runs.jsonl`。
 - **失败留档不覆盖**：同一阶段重跑时，旧产出若要保留，移动到 `tasks/<id>/attempts/<stage>-<HHmmss>.md`。
 - **闸门先于人工**：`check-artifact.ps1` 不过就不往下游传；人工只处理"过了闸但内容不对"的情况。
@@ -107,7 +109,8 @@ pwsh -File .\scripts\backup-project.ps1
 ## 当前状态
 
 - **项目根位于 `D:\WangyiGer\FDE`**（2026-12-16 从 `D:\FDE-data\backup-current` 恢复到 D 盘；原 K 盘/E 盘已不在系统中）：9 个 Agent workspace、启动脚本（`D:\develop\fde-*.vbs`）和计划任务都已指向新路径；`D:\FDE-data\root` 保留为旧回滚副本，`D:\FDE-data\backup-current` 继续做每 6 小时镜像。注意备份与项目现在同在一块物理 NVMe 的 D 分区上，异地/移动硬盘备份待补，详见 `docs\运行位置与迁移记录.md`。
-- 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。
+- 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。Ollama 已启用 Flash Attention + `q8_0` KV 缓存：`qwen3-4b-32k` 以 32k 上下文加载后 5.7 GB、`100% GPU`（改前 7.9 GB、13%/87% CPU/GPU），短请求 eval 56.5 tok/s（改前 27）；环境变量由 `fde-env.ps1` 注入。
+- 项目备份 `D:\FDE-data\backup-current` 已支持第二目标（`backup-project.ps1 -SecondaryDestination` 或 `config/fde.local.json` 的 `backup.secondaryDir`）；本机目前只有一块 NVMe，第二目标未配置，`status.ps1` 会提示。
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
 - 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**11 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截。

@@ -4,10 +4,16 @@
 # 可重复执行，已经在跑的不会重复拉起。
 
 $ErrorActionPreference = 'Continue'
-$ollamaExe  = 'C:\Users\WYG\AppData\Local\Programs\Ollama\ollama.exe'
-$ollamaApp  = 'C:\Users\WYG\AppData\Local\Programs\Ollama\ollama app.exe'
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+$cfg = Get-FdeConfig
+$root = Split-Path $PSScriptRoot -Parent
+$ollamaExe  = [string]$cfg.tools.ollama
+$ollamaApp  = [string]$cfg.tools.ollamaApp
 $gatewayTask = 'OpenClaw Gateway'
-$healthUrl  = 'http://127.0.0.1:18789/health'
+$healthUrl  = [string]$cfg.urls.gatewayHealth
+$ollamaUrl  = [string]$cfg.urls.ollamaTags
+$gatewayVbs = [string]$cfg.launchers.gatewayVbs
+$gatewayCmd = [string]$cfg.launchers.gatewayCmd
 $env:OPENCLAW_NO_UPDATE_CHECK = '1'
 
 function Test-Http([string]$Url, [int]$TimeoutSec = 4) {
@@ -28,14 +34,14 @@ try {
     if ($vol.HealthStatus -eq 'Healthy') {
         Write-Host "  $rootDrive 盘正常（$($vol.HealthStatus)），剩余 ${freeGB} GB"
     } else {
-        Write-Host "  [警告] $rootDrive 盘状态 $($vol.HealthStatus)，剩余 ${freeGB} GB；D 盘备份是兜底"
+        Write-Host "  [警告] $rootDrive 盘状态 $($vol.HealthStatus)，剩余 ${freeGB} GB"
     }
 } catch {
     Write-Host "  [警告] 读不到项目盘状态：$($_.Exception.Message)"
 }
 
-$backupDir = 'D:\FDE-data\backup-current'
-$backupLog = 'D:\FDE-data\backup.log'
+$backupDir = [string]$cfg.backup.dir
+$backupLog = [string]$cfg.backup.log
 if (Test-Path $backupDir) {
     $lastBackup = $null
     if (Test-Path $backupLog) {
@@ -49,7 +55,7 @@ if (Test-Path $backupDir) {
         if ($ageH -gt 8) { Write-Host "  [警告] 最近备份在 ${ageH} 小时前（计划任务 FDE Backup 可能没跑）" }
         else { Write-Host "  最近备份在 ${ageH} 小时前" }
     } else {
-        Write-Host '  [警告] 读不到备份日志，检查 D:\FDE-data\backup.log'
+        Write-Host ("  [警告] 读不到备份日志，检查 {0}" -f $backupLog)
     }
     $vb = Join-Path $PSScriptRoot 'verify-backup.ps1'
     if (Test-Path $vb) {
@@ -58,29 +64,30 @@ if (Test-Path $backupDir) {
         else { Write-Host '  [警告] 备份抽查未通过，跑 scripts\verify-backup.ps1 看详情' }
     }
 } else {
-    Write-Host '  [警告] D 盘备份目录不存在，先跑 scripts\backup-project.ps1'
+    Write-Host ("  [警告] 备份目录不存在（{0}），先跑 scripts\backup-project.ps1" -f $backupDir)
 }
 
 # ---------- 1. Ollama ----------
-if (-not (Test-Http 'http://127.0.0.1:11434/api/tags')) {
+if (-not (Test-Http $ollamaUrl)) {
     Write-Host '[1/4] Ollama 未响应，正在拉起...'
     # 实测：ollama app.exe 经常拉不起服务端，serve 更可靠，先 serve 再回退到 app
-    if (Test-Path $ollamaExe) {
+    if ($ollamaExe -and (Test-Path -LiteralPath $ollamaExe)) {
+        Set-FdeOllamaEnv
         Start-Process $ollamaExe -ArgumentList 'serve' -WindowStyle Hidden
         for ($i = 0; $i -lt 15; $i++) {
             Start-Sleep -Seconds 2
-            if (Test-Http 'http://127.0.0.1:11434/api/tags') { break }
+            if (Test-Http $ollamaUrl) { break }
         }
     }
-    if (-not (Test-Http 'http://127.0.0.1:11434/api/tags') -and (Test-Path $ollamaApp)) {
+    if (-not (Test-Http $ollamaUrl) -and $ollamaApp -and (Test-Path -LiteralPath $ollamaApp)) {
         Start-Process $ollamaApp
         for ($i = 0; $i -lt 20; $i++) {
             Start-Sleep -Seconds 3
-            if (Test-Http 'http://127.0.0.1:11434/api/tags') { break }
+            if (Test-Http $ollamaUrl) { break }
         }
     }
 }
-if (Test-Http 'http://127.0.0.1:11434/api/tags') {
+if (Test-Http $ollamaUrl) {
     Write-Host '[1/4] Ollama 正常'
 } else {
     Write-Host '[1/4] Ollama 仍未起来，请手动打开 Ollama 客户端'
@@ -90,7 +97,6 @@ if (Test-Http 'http://127.0.0.1:11434/api/tags') {
 if (-not (Test-Http $healthUrl)) {
     $hasGwTask = $false
     try { $hasGwTask = [bool](Get-ScheduledTask -TaskName $gatewayTask -ErrorAction Stop) } catch { $hasGwTask = $false }
-    $gwVbs = 'D:\develop\fde-gateway.vbs'
     $gwProcs = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -and $_.CommandLine -match 'gateway\s+--port\s+18789' })
     if ($gwProcs.Count -gt 0) {
@@ -98,12 +104,14 @@ if (-not (Test-Http $healthUrl)) {
     } elseif ($hasGwTask) {
         Write-Host '[2/4] Gateway 未监听 18789，正在通过计划任务拉起...'
         schtasks /run /tn $gatewayTask | Out-Null
-    } elseif (Test-Path -LiteralPath $gwVbs) {
+    } elseif ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
         Write-Host '[2/4] Gateway 未监听 18789，正在通过 VBS 隐藏拉起（冷启动约 1-2 分钟）...'
-        Start-Process -FilePath 'wscript.exe' -ArgumentList '//B', "`"$gwVbs`"" -WindowStyle Hidden
-    } else {
+        Start-Process -FilePath 'wscript.exe' -ArgumentList '//B', "`"$gatewayVbs`"" -WindowStyle Hidden
+    } elseif ($gatewayCmd -and (Test-Path -LiteralPath $gatewayCmd)) {
         Write-Host '[2/4] Gateway 未监听 18789，直接启动 gateway.cmd...'
-        Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c','"C:\Users\WYG\.openclaw\gateway.cmd"' -WindowStyle Hidden
+        Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c',"`"$gatewayCmd`"" -WindowStyle Hidden
+    } else {
+        Write-Host '[2/4] Gateway 启动脚本缺失：检查 scripts\fde.config.json 的 launchers'
     }
     for ($i = 0; $i -lt 45; $i++) {
         Start-Sleep -Seconds 4
@@ -113,7 +121,7 @@ if (-not (Test-Http $healthUrl)) {
 if (Test-Http $healthUrl) {
     Write-Host '[2/4] Gateway 正常 (127.0.0.1:18789)'
 } else {
-    Write-Host '[2/4] Gateway 未起来，排查日志：C:\Users\WYG\AppData\Local\Temp\openclaw\openclaw-<日期>.log'
+    Write-Host ("[2/4] Gateway 未起来，排查日志：{0}\openclaw\openclaw-<日期>.log" -f (Join-Path $env:TEMP ''))
     Write-Host '      也可以跑：openclaw doctor'
 }
 
@@ -132,4 +140,4 @@ Write-Host ''
 Write-Host '注意：'
 Write-Host '  - 不要用 openclaw gateway stop --force（会连带杀掉沙箱 Node，导致整台设备离线）'
 Write-Host '  - 设备重连后 Ollama 经常一起掉，重跑本脚本即可'
-Write-Host '  - 运行目录在 D:\WangyiGer\FDE，D:\FDE-data\root 为回滚备份'
+Write-Host ("  - 运行目录在 {0}，备份目录见 scripts\fde.config.json 的 backup.dir" -f $root)

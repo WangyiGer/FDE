@@ -13,6 +13,9 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+$cfg = Get-FdeConfig
+$ffmpeg = [string](Resolve-FdeTool ffmpeg)
 $taskDir = Join-Path $root "tasks\$TaskId"
 $gate = Join-Path $PSScriptRoot 'check-artifact.ps1'
 $tests = Join-Path $PSScriptRoot 'tests\test-gates.ps1'
@@ -95,7 +98,7 @@ $voice = Join-Path $taskDir '06-storyboard-voice.mp4'
 Check '封面图已生成（>10 KB）' ((Test-Path $cover) -and ((Get-Item $cover).Length -gt 10240)) $cover
 Check '分镜动画已生成（>100 KB）' ((Test-Path $story) -and ((Get-Item $story).Length -gt 102400)) $story
 Check '旁白分镜已生成（>100 KB）' ((Test-Path $voice) -and ((Get-Item $voice).Length -gt 102400)) $voice
-$voiceProbe = if (Test-Path $voice) { (& 'D:\develop\ffmpeg\ffmpeg.exe' -hide_banner -i $voice 2>&1 | Out-String) } else { '' }
+$voiceProbe = if ((Test-Path $voice) -and $ffmpeg) { (& $ffmpeg -hide_banner -i $voice 2>&1 | Out-String) } else { '' }
 Check '旁白分镜为 30fps' ($voiceProbe -match '30 fps') '30 fps'
 $voiceSec = 0.0
 $vm = [regex]::Match($voiceProbe, 'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)')
@@ -106,8 +109,7 @@ Check '旁白字幕已生成（>300 B）' ((Test-Path $voiceSrt) -and ((Get-Item
 $pkgDir = Join-Path $taskDir 'publish'
 $pkgZip = Join-Path $taskDir ("FDE_{0}_publish.zip" -f $TaskId)
 Check '发布包与清单已生成' ((Test-Path (Join-Path $pkgDir 'manifest.json')) -and (Test-Path $pkgZip) -and ((Get-Item $pkgZip).Length -gt 102400)) $pkgZip
-$ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe'
-Check 'ffmpeg 可用' (Test-Path $ffmpeg) $ffmpeg
+Check 'ffmpeg 可用' ([bool]($ffmpeg -and (Test-Path -LiteralPath $ffmpeg))) ([string]$ffmpeg)
 
 # 5. 看板产物
 Write-Host ''

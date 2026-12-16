@@ -6,7 +6,7 @@
 #
 # 说明：
 #   - 只做“封面缓慢推近 + 淡入淡出”的动态预览，不是完整成片；完整剪辑仍需 06 的分镜素材。
-#   - ffmpeg 默认用 D:\develop\ffmpeg\ffmpeg.exe；找不到时回退 PATH 里的 ffmpeg。
+#   - ffmpeg 路径来自 scripts\fde.config.json（tools.ffmpeg），找不到时回退 PATH 里的 ffmpeg。
 #   - 无背景音乐时用 anullsrc 生成静音轨，保证 MP4 有音轨、平台可正常识别。
 
 param(
@@ -14,10 +14,12 @@ param(
     [string]$Output = '',
     [int]$Seconds = 8,
     [int]$Fps = 30,
-    [string]$Ffmpeg = 'D:\develop\ffmpeg\ffmpeg.exe'
+    [string]$Ffmpeg = ''
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+if (-not $Ffmpeg) { $Ffmpeg = [string](Resolve-FdeTool ffmpeg) }
 
 if (-not (Test-Path -LiteralPath $Cover)) { throw "封面图不存在：$Cover" }
 if ($Seconds -lt 3 -or $Seconds -gt 30) { throw "Seconds 必须在 3-30 之间" }
@@ -27,9 +29,8 @@ if (-not $Output) {
     $Output = Join-Path (Split-Path -Parent $Cover) '06-preview.mp4'
 }
 
-if (-not (Test-Path -LiteralPath $Ffmpeg)) {
-    $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
-    if ($cmd) { $Ffmpeg = $cmd.Source } else { throw '找不到 ffmpeg：请把 ffmpeg.exe 放到 D:\develop\ffmpeg\ 或加入 PATH' }
+if (-not $Ffmpeg -or -not (Test-Path -LiteralPath $Ffmpeg)) {
+    throw '找不到 ffmpeg：检查 scripts\fde.config.json 的 tools.ffmpeg 或把 ffmpeg 加入 PATH'
 }
 
 $fps = $Fps

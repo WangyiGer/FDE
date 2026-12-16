@@ -7,6 +7,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+$cfg = Get-FdeConfig
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 $tmpl = Join-Path $Root 'dashboard\template.html'
 $outFile = Join-Path $Root 'dashboard\index.html'
@@ -62,7 +64,7 @@ $projVol = Get-Volume -DriveLetter $rootDrive -ErrorAction SilentlyContinue
 $driveHealth = if ($projVol) { [string]$projVol.HealthStatus } else { '未知' }
 $driveFreeGB = if ($projVol) { [math]::Round($projVol.SizeRemaining / 1GB, 1) } else { $null }
 
-$backupLog = 'D:\FDE-data\backup.log'
+$backupLog = [string]$cfg.backup.log
 $backupAt = ''
 $backupAgeHours = $null
 if (Test-Path -LiteralPath $backupLog) {
@@ -71,11 +73,11 @@ if (Test-Path -LiteralPath $backupLog) {
     $backupAgeHours = [math]::Round(((Get-Date) - $fi.LastWriteTime).TotalHours, 1)
 }
 
-$ffmpegExists = Test-Path -LiteralPath 'D:\develop\ffmpeg\ffmpeg.exe'
+$ffmpegExe = Resolve-FdeTool ffmpeg
+$ffmpegExists = [bool]($ffmpegExe -and (Test-Path -LiteralPath $ffmpegExe))
 $gitCommit = ''
 $gitRemote = ''
-$gitCmd = Get-Command git -ErrorAction SilentlyContinue
-$gitExe = if ($gitCmd) { $gitCmd.Source } elseif (Test-Path 'D:\develop\Git\cmd\git.exe') { 'D:\develop\Git\cmd\git.exe' } else { '' }
+$gitExe = Resolve-FdeTool git -PreferPath
 if ($gitExe) {
     try { $gitCommit = (& $gitExe -C $Root rev-parse --short HEAD 2>$null).Trim() } catch { }
     try { $gitRemote = (& $gitExe -C $Root remote get-url origin 2>$null).Trim() } catch { }
@@ -83,7 +85,7 @@ if ($gitExe) {
 
 function Get-MediaInfo([string]$path) {
     if (-not (Test-Path -LiteralPath $path)) { return $null }
-    $err = (& 'D:\develop\ffmpeg\ffmpeg.exe' -hide_banner -i $path 2>&1 | Out-String)
+    $err = (& $ffmpegExe -hide_banner -i $path 2>&1 | Out-String)
     $sec = 0.0
     $fps = ''
     $m = [regex]::Match($err, 'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)')

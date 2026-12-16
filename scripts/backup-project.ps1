@@ -1,21 +1,32 @@
-# backup-project.ps1 — 把项目盘（当前 D:\WangyiGer\FDE）增量镜像到 D 盘，防项目盘突然读不出来
-# 用法： pwsh -NoProfile -File .\scripts\backup-project.ps1 [-Destination D:\FDE-data\backup-current] [-DryRun]
-# 逻辑：流水线在跑就跳过；否则 robocopy /MIR，只镜像项目文件，排除 _scratch、archive\logs 和日志
-# 退出码：0 成功；1 复制失败；2 因流水线在跑跳过
+# backup-project.ps1 — 把项目盘增量镜像到本机备份目录，可选再镜像一份到第二目标（移动硬盘/网盘同步目录）
+# 用法： pwsh -NoProfile -File .\scripts\backup-project.ps1 [-Destination <dir>] [-SecondaryDestination <dir>] [-SkipSecondary] [-DryRun]
+# 默认路径来自 scripts\fde.config.json（backup.dir / backup.secondaryDir），本机可在 config\fde.local.json 覆盖
+# 逻辑：流水线在跑就跳过；否则 robocopy /MIR，只镜像项目文件，排除 _scratch、archive\logs、Agent 运行期记忆与日志
+#       主备份成功后，若配置了第二目标则再镜像一次（第二目标不可用或失败时记日志并以 3 退出，主备份不受影响）
+# 退出码：0 成功；1 主备份失败；2 因流水线在跑跳过；3 主备份成功但第二目标失败/不可用
 
 param(
-    [string]$Destination = 'D:\FDE-data\backup-current',
+    [string]$Destination = '',
+    [string]$SecondaryDestination = '',
+    [switch]$SkipSecondary,
     [switch]$DryRun
 )
 
+$ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+$cfg = Get-FdeConfig
 $root = Split-Path $PSScriptRoot -Parent
-$parent = Split-Path $Destination -Parent
-$log = Join-Path $parent 'backup.log'
+$defaultDest = [string]$cfg.backup.dir
+if (-not $Destination) { $Destination = $defaultDest }
+$log = if ($Destination -eq $defaultDest -and $cfg.backup.log) { $cfg.backup.log } else { Join-Path (Split-Path $Destination -Parent) 'backup.log' }
+if (-not $SkipSecondary -and -not $SecondaryDestination) { $SecondaryDestination = [string]$cfg.backup.secondaryDir }
+$secLog = if ($cfg.backup.secondaryLog) { [string]$cfg.backup.secondaryLog } elseif ($SecondaryDestination) { Join-Path (Split-Path $SecondaryDestination -Parent) 'backup-secondary.log' } else { 'backup-secondary.log' }
 
-function Write-Log([string]$m) {
+function Write-Log([string]$m, [string]$LogPath = $log) {
     $line = "{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m
-    if (-not (Test-Path $parent)) { New-Item -ItemType Directory $parent -Force | Out-Null }
-    Add-Content -LiteralPath $log -Value $line -Encoding UTF8
+    $parent = Split-Path $LogPath -Parent
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory $parent -Force | Out-Null }
+    Add-Content -LiteralPath $LogPath -Value $line -Encoding UTF8
     Write-Host $line
 }
 
@@ -41,6 +52,9 @@ try {
 
 if ($DryRun) {
     Write-Log ("dry-run: robocopy {0} -> {1} /MIR" -f $root, $Destination)
+    if ($SkipSecondary) { Write-Log 'dry-run: secondary disabled (-SkipSecondary)' }
+    elseif ($SecondaryDestination) { Write-Log ("dry-run: robocopy {0} -> {1} /MIR (secondary)" -f $root, $SecondaryDestination) }
+    else { Write-Log 'dry-run: secondary not configured (backup.secondaryDir 为空)' }
     exit 0
 }
 
@@ -76,4 +90,28 @@ $dstCount = (Get-ChildItem $Destination -Recurse -File -ErrorAction SilentlyCont
 $dstSize = [math]::Round(((Get-ChildItem $Destination -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB), 1)
 
 Write-Log ("ok: source={0} files, backup={1} files, {2} MB, robocopy={3}, elapsed={4:N1}s" -f $srcCount, $dstCount, $dstSize, $code, $sw.Elapsed.TotalSeconds)
+
+# ---------- 第二目标（离盘/异地） ----------
+if ($SkipSecondary -or -not $SecondaryDestination) {
+    if (-not $SkipSecondary) { Write-Host '（未配置第二备份目标：在 config\fde.local.json 设置 backup.secondaryDir 即可启用离盘备份）' }
+    exit 0
+}
+$secParent = Split-Path $SecondaryDestination -Parent
+if (-not (Test-Path -LiteralPath $secParent)) {
+    Write-Log ("warn: secondary backup target unavailable: {0}" -f $SecondaryDestination) $secLog
+    exit 3
+}
+if (-not (Test-Path -LiteralPath $SecondaryDestination)) { New-Item -ItemType Directory $SecondaryDestination -Force | Out-Null }
+$secArgs = @($root, $SecondaryDestination) + $rcArgs[2..($rcArgs.Count - 1)]
+$sw2 = [Diagnostics.Stopwatch]::StartNew()
+& robocopy @secArgs *> $null
+$code2 = $LASTEXITCODE
+$sw2.Stop()
+if ($code2 -ge 8) {
+    Write-Log ("FAILED: secondary robocopy exit={0}, elapsed={1:N1}s, target={2}" -f $code2, $sw2.Elapsed.TotalSeconds, $SecondaryDestination) $secLog
+    exit 3
+}
+$dst2Count = (Get-ChildItem -LiteralPath $SecondaryDestination -Recurse -File -ErrorAction SilentlyContinue).Count
+$dst2Size = [math]::Round(((Get-ChildItem -LiteralPath $SecondaryDestination -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB), 1)
+Write-Log ("ok-secondary: source={0} files, backup={1} files, {2} MB, robocopy={3}, elapsed={4:N1}s, target={5}" -f $srcCount, $dst2Count, $dst2Size, $code2, $sw2.Elapsed.TotalSeconds, $SecondaryDestination) $secLog
 exit 0

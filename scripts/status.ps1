@@ -4,6 +4,8 @@
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+$cfg = Get-FdeConfig
 $issues = New-Object System.Collections.Generic.List[string]
 $warn = 0
 
@@ -25,9 +27,7 @@ try {
 }
 
 # 2. Git
-$git = $null
-$cmd = Get-Command git -ErrorAction SilentlyContinue
-if ($cmd) { $git = $cmd.Source } elseif (Test-Path -LiteralPath 'D:\develop\Git\cmd\git.exe') { $git = 'D:\develop\Git\cmd\git.exe' }
+$git = Resolve-FdeTool git -PreferPath
 if ($git) {
     $branch = (& $git -C $root rev-parse --abbrev-ref HEAD 2>$null | Select-Object -First 1)
     $head = (& $git -C $root log -1 --format='%h %s' 2>$null | Select-Object -First 1)
@@ -48,12 +48,12 @@ if ($git) {
 
 # 3. 运行时
 $gwOk = $false
-try { $r = Invoke-RestMethod 'http://127.0.0.1:18789/health' -TimeoutSec 4 -ErrorAction Stop; $gwOk = [bool]$r.ok } catch { }
-if ($gwOk) { Line 'Gateway' 'live  (http://127.0.0.1:18789/health)' }
+try { $r = Invoke-RestMethod ([string]$cfg.urls.gatewayHealth) -TimeoutSec 4 -ErrorAction Stop; $gwOk = [bool]$r.ok } catch { }
+if ($gwOk) { Line 'Gateway' ("live  ({0})" -f $cfg.urls.gatewayHealth) }
 else { Line 'Gateway' 'DOWN  (先跑 scripts\open-workbench.ps1 或 scripts\start-team.ps1)'; $issues.Add('Gateway 未响应') }
 
 $olOk = $false; $models = 0
-try { $t = Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 4 -ErrorAction Stop; $olOk = $true; $models = @($t.models).Count } catch { }
+try { $t = Invoke-RestMethod ([string]$cfg.urls.ollamaTags) -TimeoutSec 4 -ErrorAction Stop; $olOk = $true; $models = @($t.models).Count } catch { }
 if ($olOk) { Line 'Ollama' ("ready ({0} 个模型)" -f $models) }
 else { Line 'Ollama' 'DOWN  (ollama serve 未运行)'; $issues.Add('Ollama 未响应') }
 
@@ -75,9 +75,10 @@ foreach ($tn in 'FDE Backup', 'FDE Watchdog', 'FDE Ollama Serve') {
     }
 }
 
-# 5. 备份
-$backupDir = 'D:\FDE-data\backup-current'
-$backupLog = 'D:\FDE-data\backup.log'
+# 5. 备份（主备份 + 可选的第二目标/离盘备份）
+$backupDir = [string]$cfg.backup.dir
+$backupLog = [string]$cfg.backup.log
+$maxAge = if ($cfg.backup.maxAgeHours) { [double]$cfg.backup.maxAgeHours } else { 8 }
 if (Test-Path -LiteralPath $backupDir) {
     $files = @(Get-ChildItem -LiteralPath $backupDir -Recurse -File -Force -ErrorAction SilentlyContinue)
     $mb = [math]::Round((($files | Measure-Object Length -Sum).Sum / 1MB), 1)
@@ -88,13 +89,37 @@ if (Test-Path -LiteralPath $backupDir) {
         $lastAt = [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', $null)
         $ageH = [math]::Round(((Get-Date) - $lastAt).TotalHours, 1)
         $ageTxt = "最后 {0}（{1} 小时前）" -f $lastAt.ToString('MM-dd HH:mm'), $ageH
-        if ($ageH -gt 8) { $stale = $true }
+        if ($ageH -gt $maxAge) { $stale = $true }
     } else { $ageTxt = '读不到 backup.log 时间' ; $stale = $true }
     Line '备份' ("{0}  {1} 个文件 / {2} MB  {3}" -f $backupDir, $files.Count, $mb, $ageTxt)
-    if ($stale) { $issues.Add('项目备份超过 8 小时未更新'); }
+    if ($stale) { $issues.Add("项目备份超过 $maxAge 小时未更新"); }
 } else {
     Line '备份' ("{0} 不存在" -f $backupDir)
     $issues.Add('备份目录不存在')
+}
+
+$secDir = [string]$cfg.backup.secondaryDir
+$secMaxAge = if ($cfg.backup.secondaryMaxAgeHours) { [double]$cfg.backup.secondaryMaxAgeHours } else { 24 }
+if (-not $secDir) {
+    Line '离盘备份' '未配置第二目标（可选：在 config\fde.local.json 设置 backup.secondaryDir）'
+    $warn++
+} elseif (-not (Test-Path -LiteralPath $secDir)) {
+    Line '离盘备份' ("第二目标不可用：{0}（盘未接入？）" -f $secDir)
+    $issues.Add('第二备份目标不可用')
+} else {
+    $secLog = [string]$cfg.backup.secondaryLog
+    $secTail = if ($secLog -and (Test-Path -LiteralPath $secLog)) { Get-Content -LiteralPath $secLog -Tail 1 -Encoding UTF8 } else { '' }
+    $secTxt = '读不到 backup-secondary.log 时间'
+    $secStale = $true
+    if ($secTail -match '^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})') {
+        $secAt = [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', $null)
+        $secH = [math]::Round(((Get-Date) - $secAt).TotalHours, 1)
+        $secTxt = "最后 {0}（{1} 小时前）" -f $secAt.ToString('MM-dd HH:mm'), $secH
+        $secStale = ($secH -gt $secMaxAge)
+    }
+    $secCount = @(Get-ChildItem -LiteralPath $secDir -Recurse -File -Force -ErrorAction SilentlyContinue).Count
+    Line '离盘备份' ("{0}  {1} 个文件  {2}" -f $secDir, $secCount, $secTxt)
+    if ($secStale) { $issues.Add("离盘备份超过 $secMaxAge 小时未更新") }
 }
 
 # 6. 账本与看板

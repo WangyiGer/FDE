@@ -12,7 +12,9 @@ param(
 )
 
 $root = Split-Path $PSScriptRoot -Parent
-$backup = 'D:\FDE-data\backup-current'
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
+$cfg = Get-FdeConfig
+$backup = [string]$cfg.backup.dir
 $verify = Join-Path $PSScriptRoot 'verify-backup.ps1'
 
 if (-not (Test-Path -LiteralPath $backup)) {
