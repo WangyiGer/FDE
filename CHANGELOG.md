@@ -12,7 +12,7 @@
 
 - GPU 基准：改前 `ollama ps` 7.9 GB 13%/87% CPU/GPU、eval 27 tok/s、load 22.8 s；改后 5.7 GB 100% GPU、eval 56.5 tok/s、load 8.8 s。经 Gateway 端到端复测（`TEST-OPT-20261216-2300`，已清理）：单次调用 input 26112 / output 9088 tokens、约 366 s（~25 tok/s，此前 407 s / 5436 tokens ≈13.4 tok/s），总耗时 442 s——剩余时间主要被 4B 模型自带的 thinking 输出（5–9k tokens）吃掉；`--thinking off` 与 `/no_think` 对 Qwen3-4B 均无效。
 - 实验并回滚：OpenClaw `agents.defaults.experimental.localModelLean=true` 能把输入从 26112 压到 14760（−43%）、首轮 171 s ≈36 tok/s，但小模型误触发 `tool_call` 进入工具调用死循环，总耗时超 7 分钟仍未完成；已改回 `false` 并重启 Gateway。改配置前备份 `openclaw.json.bak-lean-20261216-231612`。
-- 备份实测：`-DryRun` exit 0（提示 secondary 未配置）；`-SecondaryDestination D:\FDE-data\backup-secondary-test` exit 0（主 1623 文件/45.3 MB/2.0 s，第二目标 1623 文件/45.3 MB/5.4 s）；对该目录 `verify-backup.ps1 -Quick -Sample 50` → checked=50 diff=0；目标父目录不存在 → 主备份 ok、`warn: secondary backup target unavailable`、exit 3。测试目录与测试日志已删除。
+- 备份实测：`-DryRun` exit 0（提示 secondary 未配置）；`-SecondaryDestination D:\FDE-data\backup-secondary-test` exit 0（主 1623 文件/45.3 MB/2.0 s，第二目标 1623 文件/45.3 MB/5.4 s）；对该目录 `verify-backup.ps1 -Quick -Sample 50` → checked=50 diff=0；目标父目录不存在 → 主备份 ok、`warn: secondary backup target unavailable`、exit 3。测试目录与测试日志已删除。另修复：精简 PATH（无 System32）时 `robocopy` 无法解析却误报成功——改为 `Get-Command` 失败则回退 `%SystemRoot%\System32\robocopy.exe`，找不到或退出码为空/≥8 一律 exit 1；提交后重跑备份 1623 文件/45.3 MB/1.3 s，`verify-backup -Quick` checked=100 diff=0。
 - 配置实测：全部 `.ps1` 语法 0 错误；`FDE_CONFIG` 临时文件覆盖（`secondaryDir=X:\offsite-backup`、`kvCacheType=q4_0`）读回一致；`status.ps1` exit 0（Gateway live、Ollama ready 8 模型、备份 2376 文件/81.2 MB、账本 75 条）。`FDE Ollama Serve` 计划任务拉起的进程是否继承新用户环境变量未验证，日常由 `open-workbench` 等脚本拉起时会显式注入。
 
 ## 0.6.3 — 2026-12-16 14:25（新增运行状态总览 status.ps1）

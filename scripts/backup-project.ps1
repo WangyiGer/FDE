@@ -75,11 +75,23 @@ $rcArgs = @(
 )
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-& robocopy @rcArgs *> $null
+$robocopy = $null
+$rcCmd = Get-Command robocopy -ErrorAction SilentlyContinue
+if ($rcCmd) { $robocopy = $rcCmd.Source }
+if (-not $robocopy) {
+    $candidate = Join-Path $env:SystemRoot 'System32\robocopy.exe'
+    if (Test-Path -LiteralPath $candidate) { $robocopy = $candidate }
+}
+if (-not $robocopy) {
+    Write-Log ("FAILED: robocopy not found (PATH 缺少 System32，且 {0} 不存在)" -f (Join-Path $env:SystemRoot 'System32\robocopy.exe'))
+    exit 1
+}
+$LASTEXITCODE = 0
+& $robocopy @rcArgs *> $null
 $code = $LASTEXITCODE
 $sw.Stop()
 
-if ($code -ge 8) {
+if ($null -eq $code -or $code -ge 8) {
     Write-Log ("FAILED: robocopy exit={0}, elapsed={1:N1}s" -f $code, $sw.Elapsed.TotalSeconds)
     exit 1
 }
@@ -104,10 +116,11 @@ if (-not (Test-Path -LiteralPath $secParent)) {
 if (-not (Test-Path -LiteralPath $SecondaryDestination)) { New-Item -ItemType Directory $SecondaryDestination -Force | Out-Null }
 $secArgs = @($root, $SecondaryDestination) + $rcArgs[2..($rcArgs.Count - 1)]
 $sw2 = [Diagnostics.Stopwatch]::StartNew()
-& robocopy @secArgs *> $null
+$LASTEXITCODE = 0
+& $robocopy @secArgs *> $null
 $code2 = $LASTEXITCODE
 $sw2.Stop()
-if ($code2 -ge 8) {
+if ($null -eq $code2 -or $code2 -ge 8) {
     Write-Log ("FAILED: secondary robocopy exit={0}, elapsed={1:N1}s, target={2}" -f $code2, $sw2.Elapsed.TotalSeconds, $SecondaryDestination) $secLog
     exit 3
 }
