@@ -1,5 +1,16 @@
 # 变更记录
 
+## 0.6.3 — 2026-12-16 14:25（新增运行状态总览 status.ps1）
+
+### 变更
+
+- 新增 `scripts/status.ps1`：只读汇总项目盘/卷健康与剩余、Git 分支/HEAD/工作区/远端同步、Gateway `/health` 与 Ollama 模型数、3 个计划任务的 State/最近结果/下次运行、`D:\FDE-data\backup-current` 文件数与 backup.log 时效、`runs.jsonl` 条数、看板产物时间、最近 3 个任务；关键项异常（Gateway/Ollama 掉线、盘不健康、备份超 8 小时）时退出码 1。
+- README 目录树与「快速开始」、运维手册「每天怎么开工」补充 `status.ps1` 用法。
+
+### 验证
+
+- `status.ps1` 实测：项目根 `D:\WangyiGer\FDE`（D 盘 Healthy，可用 64.7 GB）、Git `master @ 9a1700d` 干净、Gateway live、Ollama ready(8 个模型)、FDE Backup/Watchdog Ready、备份 0 小时前、账本 75 条、看板 100 KB，退出码 0。
+- 全部 `.ps1` 语法检查 0 错误；`selftest.ps1`（含运行时）13/13。
 ## 0.6.2 — 2026-12-16 14:20（项目恢复到 D:\WangyiGer\FDE + Gateway 冷启动加固 + VBS 编码修复）
 
 ### 变更
