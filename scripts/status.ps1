@@ -48,12 +48,12 @@ if ($git) {
 
 # 3. 运行时
 $gwOk = $false
-try { $r = Invoke-RestMethod ([string]$cfg.urls.gatewayHealth) -TimeoutSec 4 -ErrorAction Stop; $gwOk = [bool]$r.ok } catch { }
+try { $r = Invoke-RestMethod ([string]$cfg.urls.gatewayHealth) -TimeoutSec 12 -ErrorAction Stop; $gwOk = [bool]$r.ok } catch { }
 if ($gwOk) { Line 'Gateway' ("live  ({0})" -f $cfg.urls.gatewayHealth) }
 else { Line 'Gateway' 'DOWN  (先跑 scripts\open-workbench.ps1 或 scripts\start-team.ps1)'; $issues.Add('Gateway 未响应') }
 
 $olOk = $false; $models = 0
-try { $t = Invoke-RestMethod ([string]$cfg.urls.ollamaTags) -TimeoutSec 4 -ErrorAction Stop; $olOk = $true; $models = @($t.models).Count } catch { }
+try { $t = Invoke-RestMethod ([string]$cfg.urls.ollamaTags) -TimeoutSec 12 -ErrorAction Stop; $olOk = $true; $models = @($t.models).Count } catch { }
 if ($olOk) { Line 'Ollama' ("ready ({0} 个模型)" -f $models) }
 else { Line 'Ollama' 'DOWN  (ollama serve 未运行)'; $issues.Add('Ollama 未响应') }
 

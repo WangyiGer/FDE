@@ -80,11 +80,11 @@ if (Test-Path $idx) {
 if (-not $SkipRuntime) {
     Write-Host "== 6. 运行时 =="
     try {
-        $h = Invoke-RestMethod 'http://127.0.0.1:18789/health' -TimeoutSec 6
+        $h = Invoke-RestMethod 'http://127.0.0.1:18789/health' -TimeoutSec 12
         if ($h.ok) { Ok 'Gateway live' } else { Bad 'Gateway 返回非 ok' }
     } catch { Bad 'Gateway 未响应（可先跑 scripts/start-team.ps1）' }
     try {
-        $t = Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 6
+        $t = Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 12
         Ok ("Ollama 可用（" + $t.models.Count + " 个模型）")
     } catch { Bad 'Ollama 未响应' }
 }

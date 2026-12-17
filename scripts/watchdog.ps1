@@ -23,10 +23,10 @@ function Write-Log([string]$m) {
 }
 
 function Test-Gw {
-    try { return [bool](Invoke-RestMethod $healthUrl -TimeoutSec 6).ok } catch { return $false }
+    try { return [bool](Invoke-RestMethod $healthUrl -TimeoutSec 12).ok } catch { return $false }
 }
 function Test-Ollama {
-    try { [void](Invoke-RestMethod $ollamaUrl -TimeoutSec 6); return $true } catch { return $false }
+    try { [void](Invoke-RestMethod $ollamaUrl -TimeoutSec 12); return $true } catch { return $false }
 }
 function Test-PipelineBusy {
     $procs = Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue
