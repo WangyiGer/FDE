@@ -1,5 +1,19 @@
 # 变更记录
 
+## 0.6.5 — 2026-12-17 10:40（04 总时长偏差闸门 + 计划任务 Ollama 显存验证）
+
+### 变更
+
+- **04 脚本设计闸门新增「总时长偏差 ≤ 上游预估 50%」**：`check-artifact.ps1` 从 03（`-Ref`）读「预估时长 N 秒」，与 04 表格时长列合计比较，偏差超 50% 直接 FAIL（`总时长 Xs 与上游预估 Ys 偏差 Z%（要求 ≤50%）`）；对应验收报告遗留项（防止上游 60 秒被压成 27 秒）。
+- 新增回归 fixture `scripts/tests/fixtures/04-bad-duration.md`（8 镜合计 12s vs 上游预估 27s，偏差 56% → 期望 FAIL），`test-gates.ps1` 用例 11 → **12 个**；`verify-acceptance.ps1`、README、scripts/README、验收报告同步更新。
+- 文档补记：GPU 环境变量对计划任务拉起的 Ollama 生效验证（`FDE Ollama Serve` / watchdog 拉起的 `ollama serve` 已继承 `OLLAMA_FLASH_ATTENTION=1`、`OLLAMA_KV_CACHE_TYPE=q8_0`，32k 上下文加载 5.27 GB 100% 显存）。
+
+### 验证
+
+- `test-gates.ps1` 12/12 通过；真实产物 `FDE-REAL-20261212-002/04-jiaoben.md` 复检：合计 46s、上游预估 53s、偏差 13% → PASS（新增检查项有输出）。
+- 坏 fixture 实测 FAIL：`总时长 12s 与上游预估 27s 偏差 56%（要求 ≤50%）`。
+- `selftest.ps1` 13/13、`verify-acceptance.ps1` 33/33（含 12 个 fixture）。
+
 ## 0.6.4 — 2026-12-16 23:40（GPU 全量卸载提速 + 备份第二目标 + 路径配置集中化）
 
 ### 变更

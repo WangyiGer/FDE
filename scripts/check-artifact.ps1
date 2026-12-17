@@ -174,6 +174,15 @@ function Check-JiaoBen([string]$file) {
                 if ($firstSpoken -notmatch [regex]::Escape($head)) { Fail '第一镜没有用上游钩子句（前 3 秒抓不住人）' } else { Pass '第一镜用了钩子句' }
             }
         }
+        # 9. 总时长要和上游策划的预估对得上（偏差 ≤ 50%）：别把 60 秒的策划压成 20 秒，节奏和内容都会走样
+        $estM = [regex]::Match($refText, '预估时长[^\d]{0,12}(\d+(?:\.\d+)?)\s*秒')
+        if ($estM.Success) {
+            $est = [double]$estM.Groups[1].Value
+            $diff = [math]::Abs($secs - $est)
+            if ($est -le 0) { Fail '上游预估时长无效（≤0 秒）' }
+            elseif ($diff -gt 0.5 * $est) { Fail ("总时长 ${secs}s 与上游预估 ${est}s 偏差 $([math]::Round($diff / $est * 100))%（要求 ≤50%）") }
+            else { Pass ("总时长 ${secs}s 与上游预估 ${est}s 偏差 $([math]::Round($diff / $est * 100))%") }
+        }
     }
 }
 

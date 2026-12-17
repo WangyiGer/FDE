@@ -87,7 +87,7 @@ foreach ($s in $stageNames) {
 Write-Host ''
 Write-Host '== 4. 闸门回归 =='
 $outTests = & pwsh -NoProfile -File $tests 2>&1
-Check '11 个 fixture 全过' ($LASTEXITCODE -eq 0) ($outTests | Select-Object -Last 1)
+Check '12 个 fixture 全过' ($LASTEXITCODE -eq 0) ($outTests | Select-Object -Last 1)
 
 # 4b. 媒体产物
 Write-Host ''

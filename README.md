@@ -82,7 +82,7 @@ pwsh -File .\scripts\rate-run.ps1 -Action memo
 pwsh -File .\scripts\build-dashboard.ps1
 Set-Location .\dashboard; lark-cli apps +deploy --file-path ./index.html --app-id app_17kt2p02fb3
 
-# 6. 验收复核（产物齐全、逐段过闸、账本有最终版且 ≥3★、11 个回归用例、32 项看板/媒体检查、运行时）
+# 6. 验收复核（产物齐全、逐段过闸、账本有最终版且 ≥3★、12 个回归用例、33 项看板/媒体/运行时检查）
 pwsh -File .\scripts\verify-acceptance.ps1
 
 # 6b. 媒体链路冒烟（05 封面 + 06 分镜，不写账本，测完自动清理）
@@ -113,7 +113,7 @@ pwsh -File .\scripts\verify-backup.ps1 -Quick                                  #
 - 项目备份 `D:\FDE-data\backup-current` 已支持第二目标（`backup-project.ps1 -SecondaryDestination` 或 `config/fde.local.json` 的 `backup.secondaryDir`）；本机目前只有一块 NVMe，第二目标未配置，`status.ps1` 会提示。
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
-- 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**11 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截。
+- 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**12 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截与 04 总时长对上游预估的 ≤50% 偏差校验。
 - 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图、带片头动效的 48 秒静音分镜动画、48 秒中文旁白版（`06-storyboard-voice.mp4`，按 04 计划压缩到 49 秒内）和带 SRT/manifest 的发布包，但还没有接入实拍素材的完整成片；平台 API 发布未接。
 - 质量数据见 `data/runs.jsonl`（**75 条**）与看板。
 - **远端仓库**：`https://github.com/WangyiGer/FDE`（private）；本机 `origin` 用 SSH `git@github.com:WangyiGer/FDE.git`，`master` 跟踪 `origin/master`；`config/`、`workspace-*/`、`reference/` 等敏感目录不入库。
