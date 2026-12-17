@@ -13,8 +13,8 @@
 | `selftest.ps1` | 目录/语法/账本/闸门/看板/运行时自检 | `pwsh -File .\scripts\selftest.ps1` |
 | `clean.ps1` | 按保留策略归档日志、清空 `_scratch` | `pwsh -File .\scripts\clean.ps1 -WhatIf` |
 | `watchdog.ps1` | 守护 Gateway/Ollama，流水线在跑时不重启 | `pwsh -File .\scripts\watchdog.ps1 -DryRun` |
-| `backup-project.ps1` | 项目文件镜像到 `backup.dir`（默认 `D:\FDE-data\backup-current`），排除 Agent 运行期记忆与日志，流水线在跑时跳过；加 `-SecondaryDestination <目录>` 或配置 `backup.secondaryDir` 可再镜像一份到离盘/外接盘；退出码 0 成功 / 1 主备份失败 / 2 流水线忙 / 3 第二目标失败 | `pwsh -File .\scripts\backup-project.ps1 -DryRun`；`pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination E:\FDE-backup` |
-| `verify-backup.ps1` | 先比对源/备份文件清单，再逐文件 SHA256；不建临时目录；`-Backup` 默认取 `backup.dir`，可指向第二目标目录 | `pwsh -File .\scripts\verify-backup.ps1 -Quick`；`pwsh -File .\scripts\verify-backup.ps1 -Backup E:\FDE-backup -Quick` |
+| `backup-project.ps1` | 项目文件镜像到 `backup.dir`（默认 `D:\FDE-data\backup-current`），排除 Agent 运行期记忆与日志，流水线在跑时跳过；加 `-SecondaryDestination <目录>` 或配置 `backup.secondaryDir` 可再镜像一份到离盘/外接盘（本机已配置 `K:\FDE-backup`）；退出码 0 成功 / 1 主备份失败 / 2 流水线忙 / 3 第二目标失败 | `pwsh -File .\scripts\backup-project.ps1 -DryRun`；`pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination K:\FDE-backup` |
+| `verify-backup.ps1` | 先比对源/备份文件清单，再逐文件 SHA256；不建临时目录；`-Backup` 默认取 `backup.dir`，可指向第二目标目录 | `pwsh -File .\scripts\verify-backup.ps1 -Quick`；`pwsh -File .\scripts\verify-backup.ps1 -Backup K:\FDE-backup -Quick` |
 | `restore-project.ps1` | 从备份恢复到指定目录，默认拒绝覆盖非空目录；可恢复后跑静态自检 | `pwsh -File .\scripts\restore-project.ps1 -Target <目录> -RunSelftest` |
 | `render-cover.ps1` | 读 05 封面方案，离屏渲染 1080x1920 PNG | `pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md` |
 | `render-video.ps1` | 05 封面图 → 8 秒 1080x1920 动态预览 MP4（ffmpeg） | `pwsh -File .\scripts\render-video.ps1 -Cover .\tasks\<id>\05-cover.png` |

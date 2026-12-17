@@ -1,5 +1,21 @@
 # 变更记录
 
+## 0.6.6 — 2026-12-17 11:30（K 盘回归，启用离盘备份第二目标）
+
+### 变更
+
+- **K 盘回归，启用离盘备份**：外接 `Seagate Expansion` USB 移动硬盘（Disk 1，931.5 GB，独立于系统 NVMe，分区 K 433.5 GB / 可用 371.9 GB、L 498 GB）重新接入，`Get-Volume` 为 `Healthy/OK`，读写探针通过。本机覆盖配置 `config/fde.local.json`（`config/` 已 gitignore，不入库）设置 `backup.secondaryDir = K:\FDE-backup`，`FDE Backup` 计划任务每 6 小时自动双写主备 `D:\FDE-data\backup-current` 与离盘 `K:\FDE-backup`；`status.ps1` 的“离盘备份未配置”提醒消失。
+- **旧 `K:\FDE` 保持原样**：2026-12-15 迁 K 时的 0.6.1 副本（HEAD `0836a07`，2522 文件 / 85.9 MB）不参与运行、不改动，作为历史副本留档；运行目录仍是 `D:\WangyiGer\FDE`，未回迁。
+- **文档同步**：`README.md`、`docs/运维手册.md`、`docs/架构说明.md`、`docs/运行位置与迁移记录.md`（新增 §五 K 盘回归与离盘备份启用，单盘风险标记为已缓解）、`scripts/README.md` 更新备份现状与示例路径。
+
+### 验证
+
+- `backup-project.ps1 -DryRun` exit 0，同时列出主备与 `K:\FDE-backup` 两个目标；`Get-FdeConfig` 读回 `secondaryDir=K:\FDE-backup`。
+- 正式双写 exit 0：主备 1624 文件 / 45.3 MB / 1.3s；离盘首次全量 1624 文件 / 45.3 MB / 16.3s（`backup-secondary.log` 记录 `ok-secondary`）。
+- `verify-backup.ps1 -Backup K:\FDE-backup -Quick` exit 0：`source=1624, backup=1624, checked=100, missingInBackup=0, extraInBackup=0, diff=0`（日志 `K:\backup-verify.log`）。
+- 触发计划任务 `FDE Backup` 实测：`LastRunTime=11:28:47`、`LastTaskResult=0`，主备增量 0.5s、离盘增量 0.5s（robocopy=0），确认计划任务上下文正确读取本机覆盖配置。
+- `status.ps1` exit 0：显示「离盘备份 K:\FDE-backup 2426 个文件 最后 12-17 11:28（0 小时前）」，结论「关键项全部正常」，无提醒项。
+
 ## 0.6.5 — 2026-12-17 10:40（04 总时长偏差闸门 + 计划任务 Ollama 显存验证）
 
 ### 变更

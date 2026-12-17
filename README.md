@@ -90,8 +90,9 @@ pwsh -File .\scripts\smoke-test.ps1
 
 # 7. 项目文件镜像到 D 盘（计划任务 FDE Backup 每 6 小时自动跑）
 pwsh -File .\scripts\backup-project.ps1
-pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination E:\FDE-backup   # 可选：同时镜像到外接盘/异地盘
+pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination K:\FDE-backup   # 可选：同时镜像到外接盘/异地盘（本机已在 config\fde.local.json 配置，计划任务自动双写）
 pwsh -File .\scripts\verify-backup.ps1 -Quick                                  # 抽查备份
+pwsh -File .\scripts\verify-backup.ps1 -Backup K:\FDE-backup -Quick            # 抽查离盘备份
 ```
 
 > 长任务用计划任务拉起时，**不要留未来的触发器**：建任务时把 `/st` 设成已过去的时刻（如 `/sc once /st 00:00 /sd 2000-01-01`），只靠 `schtasks /run` 手动触发，跑完 `schtasks /delete /tn "<任务名>" /f`。否则到点会自动复跑并往账本写脏记录。
@@ -108,9 +109,9 @@ pwsh -File .\scripts\verify-backup.ps1 -Quick                                  #
 
 ## 当前状态
 
-- **项目根位于 `D:\WangyiGer\FDE`**（2026-12-16 从 `D:\FDE-data\backup-current` 恢复到 D 盘；原 K 盘/E 盘已不在系统中）：9 个 Agent workspace、启动脚本（`D:\develop\fde-*.vbs`）和计划任务都已指向新路径；`D:\FDE-data\root` 保留为旧回滚副本，`D:\FDE-data\backup-current` 继续做每 6 小时镜像。注意备份与项目现在同在一块物理 NVMe 的 D 分区上，异地/移动硬盘备份待补，详见 `docs\运行位置与迁移记录.md`。
+- **项目根位于 `D:\WangyiGer\FDE`**（2026-12-16 从 `D:\FDE-data\backup-current` 恢复到 D 盘；E 盘已不在系统中）：9 个 Agent workspace、启动脚本（`D:\develop\fde-*.vbs`）和计划任务都已指向新路径；`D:\FDE-data\root` 保留为旧回滚副本，`D:\FDE-data\backup-current` 继续做每 6 小时镜像。**K 盘（外接 Seagate Expansion USB，独立物理盘）2026-12-17 重新接入**，已启用 `K:\FDE-backup` 作为离盘备份第二目标；旧 `K:\FDE`（0.6.1 历史副本）保持原样不参与运行，详见 `docs\运行位置与迁移记录.md`。
 - 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。Ollama 已启用 Flash Attention + `q8_0` KV 缓存：`qwen3-4b-32k` 以 32k 上下文加载后 5.7 GB、`100% GPU`（改前 7.9 GB、13%/87% CPU/GPU），短请求 eval 56.5 tok/s（改前 27）；环境变量由 `fde-env.ps1` 注入。
-- 项目备份 `D:\FDE-data\backup-current` 已支持第二目标（`backup-project.ps1 -SecondaryDestination` 或 `config/fde.local.json` 的 `backup.secondaryDir`）；本机目前只有一块 NVMe，第二目标未配置，`status.ps1` 会提示。
+- 项目备份 `D:\FDE-data\backup-current` + 离盘备份 `K:\FDE-backup`：计划任务 `FDE Backup` 每 6 小时通过 `config/fde.local.json`（不入库）的 `backup.secondaryDir` 自动双写；2026-12-17 实测 1624 文件 / 45.3 MB，主备 1.3s、离盘 16.3s，抽查 100 个文件 SHA256 diff=0，`status.ps1` 无提醒项。
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
 - 闸门回归测试已落地：`scripts/tests/test-gates.ps1`（**12 个 fixture**），`selftest.ps1` 第 4b 项自动跑；含 05/07 标题诱导词拦截与 04 总时长对上游预估的 ≤50% 偏差校验。
