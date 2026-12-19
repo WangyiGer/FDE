@@ -18,6 +18,9 @@
     "gatewayVbs": "D:\\develop\\fde-gateway.vbs",
     "gatewayCmd": "%USERPROFILE%\\.openclaw\\gateway.cmd"
   },
+  "gateway": {
+    "lockDir": "%USERPROFILE%\\.openclaw\\tmp\\openclaw"
+  },
   "ollama": {
     "flashAttention": "1",
     "kvCacheType": "q8_0"

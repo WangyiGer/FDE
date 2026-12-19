@@ -1,5 +1,22 @@
 # 变更记录
 
+## 0.6.7 — 2026-12-20 01:45（修复 Gateway 锁守卫卡死 + 守护自动清锁 + 模型显式注册 + 看板离盘备份）
+
+### 变更
+
+- **修复 Gateway 反复重启失败的根因（`.reclaim` 锁守卫残留）**：2026-12-19 15:52 起 watchdog 每 15 分钟拉起均失败，OpenClaw 日志为 `existing gateway did not become healthy after 30000ms | gateway already running; lock timeout after 5000ms`；根因是 12-18 23:08 被强杀进程遗留的 `C:\Users\WYG\.openclaw\tmp\openclaw\gateway.bc231918.lock.reclaim` 目录，`@openclaw/fs-safe` 对残留 guard 采取 fail-closed，导致后续 stale lock 回收永远失败，同时残留 3 个 `cmd.exe /c gateway.cmd` 包装进程。现场停止残留 cmd、删除守卫目录与旧锁文件后 `open-workbench.ps1 -NoOpen` exit 0，Gateway 恢复 live。
+- **watchdog / open-workbench 自愈加固**：`scripts/fde.config.json` 新增 `gateway.lockDir`（默认 `%USERPROFILE%\.openclaw\tmp\openclaw`）；`fde-env.ps1` 新增 `Clear-FdeGatewayLockArtifacts`（仅清 `gateway.*.lock*` / `gateway.state.lock*`，保留 `device-identity.*.lock.sqlite`）与 `Stop-FdeStaleGatewayWrappers`；`watchdog.ps1` 重启 Gateway 前（确认无存活 gateway node 进程后）自动清理残留锁守卫与 cmd 包装并写日志，`open-workbench.ps1` 兜底启动时同样清理。
+- **本地默认模型显式注册**：`C:\Users\WYG\.openclaw\openclaw.json` 的 local provider 补上 `qwen3-4b-32k`（`contextWindow: 32768`、`maxTokens: 4096`，与 Ollama `num_ctx 32768` 一致），`openclaw models list` 由未注册时的 `200k / local=no` 变为 `local/qwen3-4b-32k text 33k yes yes default`；改动前备份 `openclaw.json.bak-model-20261220-0142`。
+- **看板运行环境卡补齐主/离盘备份与动态路径**：`build-dashboard.ps1` + `dashboard/template.html` 新增「离盘备份」卡（读取 `backup.secondaryDir` / `backup-secondary.log` / 24h 阈值，盘未接入显示「未接入」），「D 盘备份」改为通用「主备份」，FFmpeg 卡显示配置中的实际路径；重建 `dashboard/index.html`（75 条记录 / 26 份产出 / 100.9 KB）。
+- **自检补齐**：`selftest.ps1` 新增 4c 网关残留锁清理单测（临时目录 fixture，断言清 gateway 锁且保留 device-identity 锁），跳过运行时自检项数 11 → 12；`docs/运维手册.md` 补充 `.reclaim` 锁排障与 watchdog 自动清锁说明，README、scripts/README 同步。
+
+### 验证
+
+- 故障复现：模拟强杀 gateway 进程并植入 `gateway.deadbeef.lock.reclaim` + `.lock.sqlite`，直接运行 `watchdog.ps1`：日志依次输出 `cleared stale gateway lock artifacts: gateway.deadbeef.lock.reclaim, gateway.deadbeef.lock.sqlite` → `restart issued: gateway via fde-gateway.vbs` → `recovered`，exit 0，耗时 95.3s；随后 `open-workbench.ps1 -NoOpen` exit 0（`Gateway: live   Ollama: ready`），`/health` 返回 `{"ok":true,"status":"live"}`。
+- `Clear-FdeGatewayLockArtifacts` 单测 PASS（移除 reclaim 目录与 lock sqlite，保留 `device-identity.*.lock.sqlite`）。
+- `openclaw models list`：`local/qwen3-4b-32k text 33k yes yes default`。
+- `backup-project.ps1 -SkipSecondary` exit 0（1624 文件 / 45.3 MB / 2.2s，主备已刷新；K 盘当前未接入，跳过第二目标）；`build-dashboard.ps1` exit 0，看板内联 JS `node --check` exit 0；`selftest.ps1 -SkipRuntime` 12/12；`verify-acceptance.ps1` 33/33；`status.ps1` 仅剩「第二备份目标不可用（K 盘未接入）」1 项预期提醒。
+
 ## 0.6.6 — 2026-12-17 11:30（K 盘回归，启用离盘备份第二目标）
 
 ### 变更

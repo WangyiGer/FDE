@@ -70,3 +70,39 @@ function Set-FdeOllamaEnv {
         if ($cfg.ollama.kvCacheType) { $env:OLLAMA_KV_CACHE_TYPE = [string]$cfg.ollama.kvCacheType }
     }
 }
+
+# 清理被强杀 Gateway 进程遗留的锁文件与 .reclaim 守卫目录。
+# 注意：必须先确认没有任何存活的 gateway node 进程再调用，否则会误删活锁。
+function Clear-FdeGatewayLockArtifacts {
+    $cfg = Get-FdeConfig
+    $lockDir = $null
+    if ($cfg.gateway -and $cfg.gateway.lockDir) { $lockDir = [string]$cfg.gateway.lockDir }
+    if (-not $lockDir) { $lockDir = Join-Path $env:USERPROFILE '.openclaw\tmp\openclaw' }
+    if (-not (Test-Path -LiteralPath $lockDir)) { return @() }
+    $removed = @()
+    Get-ChildItem -LiteralPath $lockDir -Force -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -match '^gateway\.(?:.*\.lock|state\.lock)(?:\.reclaim|\.sqlite(?:-wal|-shm)?)?$'
+    } | ForEach-Object {
+        try {
+            Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop
+            $removed += $_.Name
+        } catch { }
+    }
+    return $removed
+}
+
+# 结束残留的 gateway.cmd 包装 cmd 进程（只在确认 gateway node 进程都不存活时调用）。
+function Stop-FdeStaleGatewayWrappers {
+    $stopped = @()
+    try {
+        Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" -ErrorAction Stop |
+            Where-Object { $_.CommandLine -and $_.CommandLine -match 'gateway\.cmd' } |
+            ForEach-Object {
+                try {
+                    Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop
+                    $stopped += [int]$_.ProcessId
+                } catch { }
+            }
+    } catch { }
+    return $stopped
+}

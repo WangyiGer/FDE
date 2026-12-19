@@ -580,11 +580,17 @@ function renderEnv(){
   if (!grid) return;
   const s = META.system || {};
   const age = (typeof s.backupAgeHours === 'number') ? s.backupAgeHours : null;
+  const secAge = (typeof s.secondaryAgeHours === 'number') ? s.secondaryAgeHours : null;
+  const secMax = (typeof s.secondaryMaxAgeHours === 'number') ? s.secondaryMaxAgeHours : 24;
+  const secOk = !!(s.secondaryDir && s.secondaryAvailable && secAge !== null && secAge <= secMax);
   const drive = s.drive || '项目盘';
+  const secTitle = !s.secondaryDir ? '未配置' : (s.secondaryAvailable ? (secAge === null ? '无记录' : `${secAge} 小时前`) : '未接入');
+  const secFoot = !s.secondaryDir ? 'backup.secondaryDir 为空' : (s.secondaryAvailable ? `${s.secondaryDir}${s.secondaryAt ? ' · ' + s.secondaryAt : ''}` : `未接入 ${s.secondaryDir}`);
   const cards = [
     { k:`${drive} 盘`, v:s.driveHealth || '未知', f:`剩余 ${s.driveFreeGB ?? '—'} GB`, cls:(s.driveHealth === 'Healthy' ? 'ok' : 'warn') },
-    { k:'D 盘备份', v:(age === null ? '无记录' : `${age} 小时前`), f:(s.backupAt || 'backup.log 未找到'), cls:(age !== null && age <= 8 ? 'ok' : 'warn') },
-    { k:'FFmpeg', v:(s.ffmpeg ? '可用' : '缺失'), f:'D:\\develop\\ffmpeg', cls:(s.ffmpeg ? 'ok' : 'warn') },
+    { k:'主备份', v:(age === null ? '无记录' : `${age} 小时前`), f:(s.backupAt || 'backup.log 未找到'), cls:(age !== null && age <= 8 ? 'ok' : 'warn') },
+    { k:'离盘备份', v:secTitle, f:secFoot, cls:(secOk ? 'ok' : 'warn') },
+    { k:'FFmpeg', v:(s.ffmpeg ? '可用' : '缺失'), f:(s.ffmpegPath || 'ffmpeg'), cls:(s.ffmpeg ? 'ok' : 'warn') },
     { k:'Git 远端', v:(s.gitCommit || '—'), f:(s.gitRemote || '未配置 origin'), cls:(s.gitRemote ? 'ok' : 'warn') }
   ];
   grid.innerHTML = cards.map(c => `

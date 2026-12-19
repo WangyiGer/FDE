@@ -70,6 +70,30 @@ if (Test-Path $gateTest) {
     if ($LASTEXITCODE -eq 0) { Ok '闸门 fixture 回归通过' } else { Bad '闸门 fixture 回归失败（跑 scripts\tests\test-gates.ps1 看详情）' }
 } else { Write-Host '  [skip] 还没建 scripts/tests/test-gates.ps1' }
 
+Write-Host "== 4c. 网关残留锁清理 =="
+$lockTestRoot = Join-Path ([IO.Path]::GetTempPath()) ('fde-locktest-' + [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Path (Join-Path $lockTestRoot 'gateway.selftest.lock.reclaim') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $lockTestRoot 'gateway.selftest.lock.sqlite') -Value ''
+    Set-Content -LiteralPath (Join-Path $lockTestRoot 'device-identity.selftest.lock.sqlite') -Value ''
+    $lockCfgPath = Join-Path $lockTestRoot 'cfg.json'
+    @{ gateway = @{ lockDir = $lockTestRoot } } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $lockCfgPath -Encoding UTF8
+    $prevFdeConfig = $env:FDE_CONFIG
+    try {
+        $env:FDE_CONFIG = $lockCfgPath
+        . (Join-Path $root 'scripts\fde-env.ps1')
+        $removedLocks = Clear-FdeGatewayLockArtifacts
+        $stillGateway = (Test-Path -LiteralPath (Join-Path $lockTestRoot 'gateway.selftest.lock.reclaim')) -or (Test-Path -LiteralPath (Join-Path $lockTestRoot 'gateway.selftest.lock.sqlite'))
+        $keptDevice = Test-Path -LiteralPath (Join-Path $lockTestRoot 'device-identity.selftest.lock.sqlite')
+        if (-not $stillGateway -and $keptDevice) { Ok "残留锁清理通过（移除 $($removedLocks.Count) 项，保留 device-identity 锁）" }
+        else { Bad '残留锁清理异常（gateway 锁未清干净或误删 device-identity 锁）' }
+    } finally {
+        $env:FDE_CONFIG = $prevFdeConfig
+    }
+} finally {
+    Remove-Item -LiteralPath $lockTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host "== 5. 看板产物 =="
 $idx = Join-Path $root 'dashboard\index.html'
 if (Test-Path $idx) {

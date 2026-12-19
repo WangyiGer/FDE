@@ -73,6 +73,19 @@ if (Test-Path -LiteralPath $backupLog) {
     $backupAgeHours = [math]::Round(((Get-Date) - $fi.LastWriteTime).TotalHours, 1)
 }
 
+# 离盘 / 第二备份目标：已配置且当前盘在线才算可用；日志时间用于判断是否超过阈值
+$secondaryDir = [string]$cfg.backup.secondaryDir
+$secondaryLog = [string]$cfg.backup.secondaryLog
+$secondaryMaxAgeHours = if ($cfg.backup.secondaryMaxAgeHours) { [double]$cfg.backup.secondaryMaxAgeHours } else { 24 }
+$secondaryAvailable = [bool]($secondaryDir -and (Test-Path -LiteralPath $secondaryDir))
+$secondaryAt = ''
+$secondaryAgeHours = $null
+if ($secondaryDir -and $secondaryLog -and (Test-Path -LiteralPath $secondaryLog)) {
+    $fi = Get-Item -LiteralPath $secondaryLog
+    $secondaryAt = $fi.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
+    $secondaryAgeHours = [math]::Round(((Get-Date) - $fi.LastWriteTime).TotalHours, 1)
+}
+
 $ffmpegExe = Resolve-FdeTool ffmpeg
 $ffmpegExists = [bool]($ffmpegExe -and (Test-Path -LiteralPath $ffmpegExe))
 $gitCommit = ''
@@ -146,7 +159,13 @@ $meta = [ordered]@{
         driveFreeGB    = $driveFreeGB
         backupAt       = $backupAt
         backupAgeHours = $backupAgeHours
+        secondaryDir          = $secondaryDir
+        secondaryAvailable    = $secondaryAvailable
+        secondaryAt           = $secondaryAt
+        secondaryAgeHours     = $secondaryAgeHours
+        secondaryMaxAgeHours  = $secondaryMaxAgeHours
         ffmpeg         = $ffmpegExists
+        ffmpegPath     = $ffmpegExe
         gitCommit      = $gitCommit
         gitRemote      = $gitRemote
     }

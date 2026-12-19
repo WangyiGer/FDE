@@ -99,7 +99,7 @@ pwsh -File .\scripts\verify-backup.ps1 -Backup K:\FDE-backup -Quick            #
 
 ## 工程约定
 
-- **路径不写死盘符**：脚本用 `$PSScriptRoot` 推导项目根；本机路径（备份目录、git/ffmpeg/ollama 路径、Gateway 启动器、URL、Ollama 显存参数）集中在 `scripts/fde.config.json`，由 `scripts/fde-env.ps1` 的 `Get-FdeConfig` 读取。换机器时不改入库文件，只写本机覆盖 `config/fde.local.json`（不入库，深度合并），或用 `FDE_CONFIG` 环境变量指向另一份配置。
+- **路径不写死盘符**：脚本用 `$PSScriptRoot` 推导项目根；本机路径（备份目录、git/ffmpeg/ollama 路径、Gateway 启动器与锁目录、URL、Ollama 显存参数）集中在 `scripts/fde.config.json`，由 `scripts/fde-env.ps1` 的 `Get-FdeConfig` 读取。换机器时不改入库文件，只写本机覆盖 `config/fde.local.json`（不入库，深度合并），或用 `FDE_CONFIG` 环境变量指向另一份配置。
 - **临时文件只进 `_scratch/`**：验证性运行放这里，用完即删；不再用假任务号污染 `tasks/` 与 `runs.jsonl`。
 - **失败留档不覆盖**：同一阶段重跑时，旧产出若要保留，移动到 `tasks/<id>/attempts/<stage>-<HHmmss>.md`。
 - **闸门先于人工**：`check-artifact.ps1` 不过就不往下游传；人工只处理"过了闸但内容不对"的情况。
@@ -111,6 +111,7 @@ pwsh -File .\scripts\verify-backup.ps1 -Backup K:\FDE-backup -Quick            #
 
 - **项目根位于 `D:\WangyiGer\FDE`**（2026-12-16 从 `D:\FDE-data\backup-current` 恢复到 D 盘；E 盘已不在系统中）：9 个 Agent workspace、启动脚本（`D:\develop\fde-*.vbs`）和计划任务都已指向新路径；`D:\FDE-data\root` 保留为旧回滚副本，`D:\FDE-data\backup-current` 继续做每 6 小时镜像。**K 盘（外接 Seagate Expansion USB，独立物理盘）2026-12-17 重新接入**，已启用 `K:\FDE-backup` 作为离盘备份第二目标；旧 `K:\FDE`（0.6.1 历史副本）保持原样不参与运行，详见 `docs\运行位置与迁移记录.md`。
 - 9 个 Agent 全在册，Gateway `/health` 返回 live，模型统一 `local/qwen3-4b-32k`（Ollama 本地）。Ollama 已启用 Flash Attention + `q8_0` KV 缓存：`qwen3-4b-32k` 以 32k 上下文加载后 5.7 GB、`100% GPU`（改前 7.9 GB、13%/87% CPU/GPU），短请求 eval 56.5 tok/s（改前 27）；环境变量由 `fde-env.ps1` 注入。
+- **运行时自愈（2026-12-20）**：修复 Gateway 因 `%USERPROFILE%\.openclaw\tmp\openclaw\gateway.*.lock.reclaim` 残留导致 watchdog 反复重启失败的问题；`watchdog.ps1` / `open-workbench.ps1` 启动前自动清残留锁守卫与 `gateway.cmd` 包装进程并记日志，实测 95.3s 自愈；`openclaw.json` 已显式注册 `local/qwen3-4b-32k`（context 33k / maxTokens 4096），与 Ollama `num_ctx 32768` 对齐。
 - 项目备份 `D:\FDE-data\backup-current` + 离盘备份 `K:\FDE-backup`：计划任务 `FDE Backup` 每 6 小时通过 `config/fde.local.json`（不入库）的 `backup.secondaryDir` 自动双写；2026-12-17 实测 1624 文件 / 45.3 MB，主备 1.3s、离盘 16.3s，抽查 100 个文件 SHA256 diff=0，`status.ps1` 无提醒项。
 - 流水线 01–07 已跑通；05 封面、06 剪辑、07 发布改为按上游表格/规则**脚本生成**（05/06/07 可用 `-FengMainModel`/`-JianJiModel`/`-FabuModel` 切回模型），闸门稳定 PASS。
 - **真实素材端到端已验收**：`tasks/FDE-REAL-20261212-002`（真实抖音 ASR 输入），02→07 全链跑通，最终版记录 #55/#61/#66/#73/#70/#74；过程与缺陷修复见 `docs/真实端到端验收报告.md`。
@@ -118,4 +119,4 @@ pwsh -File .\scripts\verify-backup.ps1 -Backup K:\FDE-backup -Quick            #
 - 08 复盘按需求暂停；生产模型 `custom/gpt-6-sol` 仍缺 Key。已能出封面图、带片头动效的 48 秒静音分镜动画、48 秒中文旁白版（`06-storyboard-voice.mp4`，按 04 计划压缩到 49 秒内）和带 SRT/manifest 的发布包，但还没有接入实拍素材的完整成片；平台 API 发布未接。
 - 质量数据见 `data/runs.jsonl`（**75 条**）与看板。
 - **远端仓库**：`https://github.com/WangyiGer/FDE`（private）；本机 `origin` 用 SSH `git@github.com:WangyiGer/FDE.git`，`master` 跟踪 `origin/master`；`config/`、`workspace-*/`、`reference/` 等敏感目录不入库。
-- **看板**新增“运行环境”快照（项目盘健康/剩余、D 盘备份时效、ffmpeg、Git 远端）和“媒体与发布”面板（最近任务的旁白/静音分镜、封面/字幕、发布包）；盘符由脚本动态识别，换盘不用改代码；`.github/workflows/ci.yml` 在 `windows-latest` 跑静态自检。
+- **看板**新增“运行环境”快照（项目盘健康/剩余、主备份时效、离盘备份状态与时效、ffmpeg 配置路径、Git 远端）和“媒体与发布”面板（最近任务的旁白/静音分镜、封面/字幕、发布包）；盘符由脚本动态识别，换盘不用改代码；`.github/workflows/ci.yml` 在 `windows-latest` 跑静态自检。

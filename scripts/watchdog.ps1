@@ -66,6 +66,10 @@ if (-not $gw) {
         if ($hasTask) {
             & schtasks /end /tn $taskName *> $null
             Start-Sleep -Seconds 3
+            if (@(Get-GwProcs).Count -eq 0) {
+                $cleared = Clear-FdeGatewayLockArtifacts
+                if ($cleared.Count -gt 0) { Write-Log ("cleared stale gateway lock artifacts: {0}" -f ($cleared -join ', ')) }
+            }
             & schtasks /run /tn $taskName *> $null
             Write-Log 'restart issued: OpenClaw Gateway (task)'
         } else {
@@ -78,9 +82,14 @@ if (-not $gw) {
                 # 冷启动要 1-2 分钟：进程是新的就别杀，交给下面轮询等它监听
                 Write-Log 'gateway process is starting, wait instead of restart'
             } else {
-                # 先清掉僵死的 gateway 进程，避免两个实例互相抢 18789
+                # 先清掉僵死的 gateway 进程与残留 cmd 包装，避免两个实例互相抢 18789
                 $gwProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
+                $stoppedCmds = Stop-FdeStaleGatewayWrappers
+                if ($stoppedCmds.Count -gt 0) { Write-Log ("stopped stale gateway wrapper cmd: {0}" -f ($stoppedCmds -join ', ')) }
                 Start-Sleep -Seconds 2
+                # 强杀进程会在 tmp\openclaw 留下 .reclaim 守卫目录，不清理则后续 gateway 永远等锁超时
+                $cleared = Clear-FdeGatewayLockArtifacts
+                if ($cleared.Count -gt 0) { Write-Log ("cleared stale gateway lock artifacts: {0}" -f ($cleared -join ', ')) }
                 if ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
                     & wscript.exe //B $gatewayVbs
                     Write-Log 'restart issued: gateway via fde-gateway.vbs'

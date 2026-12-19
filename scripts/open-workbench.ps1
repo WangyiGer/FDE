@@ -49,6 +49,11 @@ if (-not (Test-Url $ollamaUrl 3)) {
 # 2. Gateway
 if (-not (Test-Url $healthUrl 3)) {
     if (-not (Test-GatewayProcess)) {
+        # 进程已经不在但端口没监听：清掉上次强杀留下的锁/包装进程再拉起，避免等锁超时
+        $stoppedCmds = Stop-FdeStaleGatewayWrappers
+        if ($stoppedCmds.Count -gt 0) { Write-Host ("Stopped stale gateway wrapper cmd: {0}" -f ($stoppedCmds -join ', ')) }
+        $clearedLocks = Clear-FdeGatewayLockArtifacts
+        if ($clearedLocks.Count -gt 0) { Write-Host ("Cleared stale gateway lock artifacts: {0}" -f ($clearedLocks -join ', ')) }
         if ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
             Start-Process -FilePath 'wscript.exe' -ArgumentList '//B', "`"$gatewayVbs`"" -WindowStyle Hidden
         }

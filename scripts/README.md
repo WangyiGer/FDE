@@ -2,17 +2,18 @@
 
 | 脚本 | 作用 | 常用命令 |
 |---|---|---|
-| `fde.config.json` / `fde-env.ps1` | 统一配置：备份目录与日志、git/ffmpeg/ollama 路径、Gateway 启动器、Ollama 显存参数、健康检查/看板 URL；脚本 dot-source `fde-env.ps1` 后 `Get-FdeConfig` 读取，本机覆盖写 `config/fde.local.json`（不入库），`FDE_CONFIG` 环境变量可整份替换 | `. .\scripts\fde-env.ps1; $cfg = Get-FdeConfig` |
+| `fde.config.json` / `fde-env.ps1` | 统一配置：备份目录与日志、git/ffmpeg/ollama 路径、Gateway 启动器与锁目录（`gateway.lockDir`）、Ollama 显存参数、健康检查/看板 URL；另提供 `Clear-FdeGatewayLockArtifacts` / `Stop-FdeStaleGatewayWrappers` 供守护与启动脚本清理残留锁守卫；脚本 dot-source `fde-env.ps1` 后 `Get-FdeConfig` 读取，本机覆盖写 `config/fde.local.json`（不入库），`FDE_CONFIG` 环境变量可整份替换 | `. .\scripts\fde-env.ps1; $cfg = Get-FdeConfig` |
 | `start-team.ps1` | 先查项目盘健康、备份时效并抽查 100 个文件，再拉起 Ollama（注入显存环境变量）、Gateway，校验配置并列出 9 个 Agent | `pwsh -File .\scripts\start-team.ps1` |
 | `run-task.ps1` | 8 阶段流水线入口（06/07 默认脚本生成；05 过闸后自动出封面图，06 过闸后自动出分镜动画并优先用 `media/` 片段，07 过闸后自动打发布包；`-Narrate` 出中文旁白版；`-BurnSubtitles` 在片段模式烧录字幕；`-NoLedger` 仅冒烟测试） | `pwsh -File .\scripts\run-task.ps1 -TaskId <id> -Stages <阶段> [-Narrate] [-BurnSubtitles]` |
 | `smoke-test.ps1` | 用真实任务 03/04 跑 05+06 媒体链路冒烟，不写账本，默认测完清理；加 `-Narrate` 测旁白链路 | `pwsh -File .\scripts\smoke-test.ps1 [-Narrate]` |
 | `check-artifact.ps1` | 结构闸门，退出码 0/1 | `pwsh -File .\scripts\check-artifact.ps1 -Stage <阶段> -Path <产出>` |
 | `runlog.ps1` | `runs.jsonl` 读写函数（被下面两个引用） | 不单独调用 |
 | `rate-run.ps1` | 评分、备忘、补录 | `pwsh -File .\scripts\rate-run.ps1 -Action list` |
-| `build-dashboard.ps1` | 生成 `dashboard/index.html` | `pwsh -File .\scripts\build-dashboard.ps1` |
-| `selftest.ps1` | 目录/语法/账本/闸门/看板/运行时自检 | `pwsh -File .\scripts\selftest.ps1` |
+| `build-dashboard.ps1` | 生成 `dashboard/index.html`（运行环境快照含项目盘、主备份、离盘备份、FFmpeg、Git 远端） | `pwsh -File .\scripts\build-dashboard.ps1` |
+| `selftest.ps1` | 目录/语法/账本/闸门/锁清理/看板/运行时自检 | `pwsh -File .\scripts\selftest.ps1` |
 | `clean.ps1` | 按保留策略归档日志、清空 `_scratch` | `pwsh -File .\scripts\clean.ps1 -WhatIf` |
-| `watchdog.ps1` | 守护 Gateway/Ollama，流水线在跑时不重启 | `pwsh -File .\scripts\watchdog.ps1 -DryRun` |
+| `watchdog.ps1` | 守护 Gateway/Ollama，流水线在跑时不重启；重启 Gateway 前自动清理残留锁守卫与 `gateway.cmd` 包装 | `pwsh -File .\scripts\watchdog.ps1 -DryRun` |
+| `open-workbench.ps1` | 一键确保 Ollama/Gateway 在线并打开看板；Gateway 进程不在时先清残留锁/包装进程再拉起 | `pwsh -File .\scripts\open-workbench.ps1 -NoOpen` |
 | `backup-project.ps1` | 项目文件镜像到 `backup.dir`（默认 `D:\FDE-data\backup-current`），排除 Agent 运行期记忆与日志，流水线在跑时跳过；加 `-SecondaryDestination <目录>` 或配置 `backup.secondaryDir` 可再镜像一份到离盘/外接盘（本机已配置 `K:\FDE-backup`）；退出码 0 成功 / 1 主备份失败 / 2 流水线忙 / 3 第二目标失败 | `pwsh -File .\scripts\backup-project.ps1 -DryRun`；`pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination K:\FDE-backup` |
 | `verify-backup.ps1` | 先比对源/备份文件清单，再逐文件 SHA256；不建临时目录；`-Backup` 默认取 `backup.dir`，可指向第二目标目录 | `pwsh -File .\scripts\verify-backup.ps1 -Quick`；`pwsh -File .\scripts\verify-backup.ps1 -Backup K:\FDE-backup -Quick` |
 | `restore-project.ps1` | 从备份恢复到指定目录，默认拒绝覆盖非空目录；可恢复后跑静态自检 | `pwsh -File .\scripts\restore-project.ps1 -Target <目录> -RunSelftest` |
