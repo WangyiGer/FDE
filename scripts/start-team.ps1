@@ -1,6 +1,6 @@
 # 启动团队（FDE AI 短视频获客数字员工团队）
 # 一键把运行前置条件拉齐：Ollama -> OpenClaw Gateway -> 健康检查 -> 列出 9 个 Agent
-# 用法： pwsh -File "D:\WangyiGer\FDE\scripts\start-team.ps1"
+# 用法： pwsh -File ".\scripts\start-team.ps1"
 # 可重复执行，已经在跑的不会重复拉起。
 
 $ErrorActionPreference = 'Continue'

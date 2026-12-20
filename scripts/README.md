@@ -14,8 +14,8 @@
 | `clean.ps1` | 按保留策略归档日志、清空 `_scratch` | `pwsh -File .\scripts\clean.ps1 -WhatIf` |
 | `watchdog.ps1` | 守护 Gateway/Ollama，流水线在跑时不重启；重启 Gateway 前自动清理残留锁守卫与 `gateway.cmd` 包装 | `pwsh -File .\scripts\watchdog.ps1 -DryRun` |
 | `open-workbench.ps1` | 一键确保 Ollama/Gateway 在线并打开看板；Gateway 进程不在时先清残留锁/包装进程再拉起 | `pwsh -File .\scripts\open-workbench.ps1 -NoOpen` |
-| `backup-project.ps1` | 项目文件镜像到 `backup.dir`（默认 `D:\FDE-data\backup-current`），排除 Agent 运行期记忆与日志，流水线在跑时跳过；加 `-SecondaryDestination <目录>` 或配置 `backup.secondaryDir` 可再镜像一份到离盘/外接盘（本机已配置 `K:\FDE-backup`）；退出码 0 成功 / 1 主备份失败 / 2 流水线忙 / 3 第二目标失败 | `pwsh -File .\scripts\backup-project.ps1 -DryRun`；`pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination K:\FDE-backup` |
-| `verify-backup.ps1` | 先比对源/备份文件清单，再逐文件 SHA256；不建临时目录；`-Backup` 默认取 `backup.dir`，可指向第二目标目录 | `pwsh -File .\scripts\verify-backup.ps1 -Quick`；`pwsh -File .\scripts\verify-backup.ps1 -Backup K:\FDE-backup -Quick` |
+| `backup-project.ps1` | 项目文件镜像到 `backup.dir`（默认 `%USERPROFILE%\FDE-data\backup-current`），排除 Agent 运行期记忆与日志，流水线在跑时跳过；加 `-SecondaryDestination <目录>` 或配置 `backup.secondaryDir` 可再镜像一份到离盘/外接盘（本机已配置 `%USERPROFILE%\FDE-backup`）；退出码 0 成功 / 1 主备份失败 / 2 流水线忙 / 3 第二目标失败 | `pwsh -File .\scripts\backup-project.ps1 -DryRun`；`pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination %USERPROFILE%\FDE-backup` |
+| `verify-backup.ps1` | 先比对源/备份文件清单，再逐文件 SHA256；不建临时目录；`-Backup` 默认取 `backup.dir`，可指向第二目标目录 | `pwsh -File .\scripts\verify-backup.ps1 -Quick`；`pwsh -File .\scripts\verify-backup.ps1 -Backup %USERPROFILE%\FDE-backup -Quick` |
 | `restore-project.ps1` | 从备份恢复到指定目录，默认拒绝覆盖非空目录；可恢复后跑静态自检 | `pwsh -File .\scripts\restore-project.ps1 -Target <目录> -RunSelftest` |
 | `render-cover.ps1` | 读 05 封面方案，离屏渲染 1080x1920 PNG | `pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md` |
 | `render-video.ps1` | 05 封面图 → 8 秒 1080x1920 动态预览 MP4（ffmpeg） | `pwsh -File .\scripts\render-video.ps1 -Cover .\tasks\<id>\05-cover.png` |
@@ -36,16 +36,16 @@
 
 ## 1. activate-restored.cjs — 把归档里的资产还原到真实路径
 
-OpenClaw 的 backup 归档内部是"平台 + 绝对路径分段"的结构，直接解压出来的目录不是真实路径，必须还原并支持根路径重映射（例如源机 `D:\FDE-data\root` 在目标机落到 `D:\WangyiGer\FDE`）。
+OpenClaw 的 backup 归档内部是"平台 + 绝对路径分段"的结构，直接解压出来的目录不是真实路径，必须还原并支持根路径重映射（例如源机 `%USERPROFILE%\FDE-data\root` 在目标机落到 `.`）。
 
 ```powershell
 # 只看不动：从归档解压到 staging，按映射规划 204 个文件，不覆盖任何现存文件
 node activate-restored.cjs `
-  --archive "C:\OpenClaw-Migration\2026-12-11T22-29-00.434+08-00-openclaw-backup.tar.gz" `
-  --staging "D:\FDE-staging" `
-  --root-map "D:\FDE-data\root=D:\WangyiGer\FDE" `
-  --root-map "C:\Users\WYG\.openclaw=C:\Users\WYG\.openclaw" `
-  --dry-run --report "D:\WangyiGer\FDE\tools\activate-report.json"
+  --archive "%USERPROFILE%\OpenClaw-Migration\2026-12-11T22-29-00.434+08-00-openclaw-backup.tar.gz" `
+  --staging "%LOCALAPPDATA%\FDE-staging" `
+  --root-map "%USERPROFILE%\FDE-data\root=." `
+  --root-map "%USERPROFILE%\.openclaw=%USERPROFILE%\.openclaw" `
+  --dry-run --report ".\tools\activate-report.json"
 ```
 
 - 真正写入时去掉 `--dry-run`；只有加 `--force` 才会覆盖"同名但内容不同"的文件。
@@ -77,7 +77,7 @@ node prepare-runtime.cjs --json          # 机器可读
 `--fix` 会把启动行整体重写成纯 ASCII，例如：
 
 ```
-"D:\develop\Node.js\node.exe" --max-old-space-size=7853 "C:\OpenClawApp\dist\index.js" gateway --port 18789 --task-supervisor < NUL
+"node" --max-old-space-size=7853 "C:\OpenClawApp\dist\index.js" gateway --port 18789 --task-supervisor < NUL
 ```
 
 实测：修掉了一个写死沙箱 Node + 中文入口的 `gateway.cmd`；修复后重启计划任务，Gateway 由系统 Node 拉起，`/health` 返回 `{"ok":true,"status":"live"}`。
@@ -88,7 +88,7 @@ node prepare-runtime.cjs --json          # 机器可读
 
 ```powershell
 node verify-state.cjs --gateway --ollama   # 全量体检
-node verify-state.cjs --json --report "D:\WangyiGer\FDE\tools\verify-report.json"
+node verify-state.cjs --json --report ".\tools\verify-report.json"
 ```
 
 检查项：
@@ -109,7 +109,7 @@ node verify-state.cjs --json --report "D:\WangyiGer\FDE\tools\verify-report.json
 ## 推荐顺序
 
 ```powershell
-openclaw backup create --output C:\OpenClaw-Migration --verify --json
+openclaw backup create --output %USERPROFILE%\OpenClaw-Migration --verify --json
 node activate-restored.cjs --archive <备份> --staging <临时目录> --root-map "..." --dry-run
 node activate-restored.cjs --archive <备份> --staging <临时目录> --root-map "..."      # 确认后正式写入
 node prepare-runtime.cjs --fix

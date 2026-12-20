@@ -1,21 +1,21 @@
 {
   "backup": {
-    "dir": "D:\\FDE-data\\backup-current",
-    "log": "D:\\FDE-data\\backup.log",
-    "verifyLog": "D:\\FDE-data\\backup-verify.log",
+    "dir": "%USERPROFILE%\\FDE-data\\backup-current",
+    "log": "%USERPROFILE%\\FDE-data\\backup.log",
+    "verifyLog": "%USERPROFILE%\\FDE-data\\backup-verify.log",
     "secondaryDir": "",
-    "secondaryLog": "D:\\FDE-data\\backup-secondary.log",
+    "secondaryLog": "%USERPROFILE%\\FDE-data\\backup-secondary.log",
     "maxAgeHours": 8,
     "secondaryMaxAgeHours": 24
   },
   "tools": {
-    "git": "D:\\develop\\Git\\cmd\\git.exe",
-    "ffmpeg": "D:\\develop\\ffmpeg\\ffmpeg.exe",
+    "git": "git",
+    "ffmpeg": "ffmpeg",
     "ollama": "%LOCALAPPDATA%\\Programs\\Ollama\\ollama.exe",
     "ollamaApp": "%LOCALAPPDATA%\\Programs\\Ollama\\ollama app.exe"
   },
   "launchers": {
-    "gatewayVbs": "D:\\develop\\fde-gateway.vbs",
+    "gatewayVbs": "fde-gateway.vbs",
     "gatewayCmd": "%USERPROFILE%\\.openclaw\\gateway.cmd"
   },
   "gateway": {
@@ -28,6 +28,6 @@
   "urls": {
     "gatewayHealth": "http://127.0.0.1:18789/health",
     "ollamaTags": "http://127.0.0.1:11434/api/tags",
-    "dashboard": "https://vcnzq5h60hsw.doubao.link/app/app_17kt2p02fb3"
+    "dashboard": ""
   }
 }

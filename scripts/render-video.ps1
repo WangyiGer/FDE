@@ -1,7 +1,7 @@
 # render-video.ps1 — 用 05 封面图生成 06 竖版动态预览片（1080x1920 MP4）
 #
 # 用法：
-#   pwsh -File "D:\WangyiGer\FDE\scripts\render-video.ps1" -Cover "D:\WangyiGer\FDE\tasks\<任务号>\05-cover.png"
+#   pwsh -File ".\scripts\render-video.ps1" -Cover ".\tasks\<任务号>\05-cover.png"
 #   pwsh -File "...\render-video.ps1" -Cover ... -Seconds 12 -Output ...\06-preview.mp4
 #
 # 说明：

@@ -4,9 +4,9 @@
 
 ### 变更
 
-- **修复 Gateway 反复重启失败的根因（`.reclaim` 锁守卫残留）**：2026-12-19 15:52 起 watchdog 每 15 分钟拉起均失败，OpenClaw 日志为 `existing gateway did not become healthy after 30000ms | gateway already running; lock timeout after 5000ms`；根因是 12-18 23:08 被强杀进程遗留的 `C:\Users\WYG\.openclaw\tmp\openclaw\gateway.bc231918.lock.reclaim` 目录，`@openclaw/fs-safe` 对残留 guard 采取 fail-closed，导致后续 stale lock 回收永远失败，同时残留 3 个 `cmd.exe /c gateway.cmd` 包装进程。现场停止残留 cmd、删除守卫目录与旧锁文件后 `open-workbench.ps1 -NoOpen` exit 0，Gateway 恢复 live。
+- **修复 Gateway 反复重启失败的根因（`.reclaim` 锁守卫残留）**：2026-12-19 15:52 起 watchdog 每 15 分钟拉起均失败，OpenClaw 日志为 `existing gateway did not become healthy after 30000ms | gateway already running; lock timeout after 5000ms`；根因是 12-18 23:08 被强杀进程遗留的 `%USERPROFILE%\.openclaw\tmp\openclaw\gateway.bc231918.lock.reclaim` 目录，`@openclaw/fs-safe` 对残留 guard 采取 fail-closed，导致后续 stale lock 回收永远失败，同时残留 3 个 `cmd.exe /c gateway.cmd` 包装进程。现场停止残留 cmd、删除守卫目录与旧锁文件后 `open-workbench.ps1 -NoOpen` exit 0，Gateway 恢复 live。
 - **watchdog / open-workbench 自愈加固**：`scripts/fde.config.json` 新增 `gateway.lockDir`（默认 `%USERPROFILE%\.openclaw\tmp\openclaw`）；`fde-env.ps1` 新增 `Clear-FdeGatewayLockArtifacts`（仅清 `gateway.*.lock*` / `gateway.state.lock*`，保留 `device-identity.*.lock.sqlite`）与 `Stop-FdeStaleGatewayWrappers`；`watchdog.ps1` 重启 Gateway 前（确认无存活 gateway node 进程后）自动清理残留锁守卫与 cmd 包装并写日志，`open-workbench.ps1` 兜底启动时同样清理。
-- **本地默认模型显式注册**：`C:\Users\WYG\.openclaw\openclaw.json` 的 local provider 补上 `qwen3-4b-32k`（`contextWindow: 32768`、`maxTokens: 4096`，与 Ollama `num_ctx 32768` 一致），`openclaw models list` 由未注册时的 `200k / local=no` 变为 `local/qwen3-4b-32k text 33k yes yes default`；改动前备份 `openclaw.json.bak-model-20261220-0142`。
+- **本地默认模型显式注册**：`%USERPROFILE%\.openclaw\openclaw.json` 的 local provider 补上 `qwen3-4b-32k`（`contextWindow: 32768`、`maxTokens: 4096`，与 Ollama `num_ctx 32768` 一致），`openclaw models list` 由未注册时的 `200k / local=no` 变为 `local/qwen3-4b-32k text 33k yes yes default`；改动前备份 `openclaw.json.bak-model-20261220-0142`。
 - **看板运行环境卡补齐主/离盘备份与动态路径**：`build-dashboard.ps1` + `dashboard/template.html` 新增「离盘备份」卡（读取 `backup.secondaryDir` / `backup-secondary.log` / 24h 阈值，盘未接入显示「未接入」），「D 盘备份」改为通用「主备份」，FFmpeg 卡显示配置中的实际路径；重建 `dashboard/index.html`（75 条记录 / 26 份产出 / 100.9 KB）。
 - **自检补齐**：`selftest.ps1` 新增 4c 网关残留锁清理单测（临时目录 fixture，断言清 gateway 锁且保留 device-identity 锁），跳过运行时自检项数 11 → 12；`docs/运维手册.md` 补充 `.reclaim` 锁排障与 watchdog 自动清锁说明，README、scripts/README 同步。
 
@@ -21,17 +21,17 @@
 
 ### 变更
 
-- **K 盘回归，启用离盘备份**：外接 `Seagate Expansion` USB 移动硬盘（Disk 1，931.5 GB，独立于系统 NVMe，分区 K 433.5 GB / 可用 371.9 GB、L 498 GB）重新接入，`Get-Volume` 为 `Healthy/OK`，读写探针通过。本机覆盖配置 `config/fde.local.json`（`config/` 已 gitignore，不入库）设置 `backup.secondaryDir = K:\FDE-backup`，`FDE Backup` 计划任务每 6 小时自动双写主备 `D:\FDE-data\backup-current` 与离盘 `K:\FDE-backup`；`status.ps1` 的“离盘备份未配置”提醒消失。
-- **旧 `K:\FDE` 保持原样**：2026-12-15 迁 K 时的 0.6.1 副本（HEAD `0836a07`，2522 文件 / 85.9 MB）不参与运行、不改动，作为历史副本留档；运行目录仍是 `D:\WangyiGer\FDE`，未回迁。
+- **K 盘回归，启用离盘备份**：外接 `Seagate Expansion` USB 移动硬盘（Disk 1，931.5 GB，独立于系统 NVMe，分区 K 433.5 GB / 可用 371.9 GB、L 498 GB）重新接入，`Get-Volume` 为 `Healthy/OK`，读写探针通过。本机覆盖配置 `config/fde.local.json`（`config/` 已 gitignore，不入库）设置 `backup.secondaryDir = %USERPROFILE%\FDE-backup`，`FDE Backup` 计划任务每 6 小时自动双写主备 `%USERPROFILE%\FDE-data\backup-current` 与离盘 `%USERPROFILE%\FDE-backup`；`status.ps1` 的“离盘备份未配置”提醒消失。
+- **旧 `%USERPROFILE%\FDE` 保持原样**：2026-12-15 迁 K 时的 0.6.1 副本（HEAD `0836a07`，2522 文件 / 85.9 MB）不参与运行、不改动，作为历史副本留档；运行目录仍是 `.`，未回迁。
 - **文档同步**：`README.md`、`docs/运维手册.md`、`docs/架构说明.md`、`docs/运行位置与迁移记录.md`（新增 §五 K 盘回归与离盘备份启用，单盘风险标记为已缓解）、`scripts/README.md` 更新备份现状与示例路径。
 
 ### 验证
 
-- `backup-project.ps1 -DryRun` exit 0，同时列出主备与 `K:\FDE-backup` 两个目标；`Get-FdeConfig` 读回 `secondaryDir=K:\FDE-backup`。
+- `backup-project.ps1 -DryRun` exit 0，同时列出主备与 `%USERPROFILE%\FDE-backup` 两个目标；`Get-FdeConfig` 读回 `secondaryDir=%USERPROFILE%\FDE-backup`。
 - 正式双写 exit 0：主备 1624 文件 / 45.3 MB / 1.3s；离盘首次全量 1624 文件 / 45.3 MB / 16.3s（`backup-secondary.log` 记录 `ok-secondary`）。
-- `verify-backup.ps1 -Backup K:\FDE-backup -Quick` exit 0：`source=1624, backup=1624, checked=100, missingInBackup=0, extraInBackup=0, diff=0`（日志 `K:\backup-verify.log`）。
+- `verify-backup.ps1 -Backup %USERPROFILE%\FDE-backup -Quick` exit 0：`source=1624, backup=1624, checked=100, missingInBackup=0, extraInBackup=0, diff=0`（日志 `<备份盘>\backup-verify.log`）。
 - 触发计划任务 `FDE Backup` 实测：`LastRunTime=11:28:47`、`LastTaskResult=0`，主备增量 0.5s、离盘增量 0.5s（robocopy=0），确认计划任务上下文正确读取本机覆盖配置。
-- `status.ps1` exit 0：显示「离盘备份 K:\FDE-backup 2426 个文件 最后 12-17 11:28（0 小时前）」，结论「关键项全部正常」，无提醒项。
+- `status.ps1` exit 0：显示「离盘备份 %USERPROFILE%\FDE-backup 2426 个文件 最后 12-17 11:28（0 小时前）」，结论「关键项全部正常」，无提醒项。
 
 ## 0.6.5 — 2026-12-17 10:40（04 总时长偏差闸门 + 计划任务 Ollama 显存验证）
 
@@ -61,46 +61,46 @@
 
 - GPU 基准：改前 `ollama ps` 7.9 GB 13%/87% CPU/GPU、eval 27 tok/s、load 22.8 s；改后 5.7 GB 100% GPU、eval 56.5 tok/s、load 8.8 s。经 Gateway 端到端复测（`TEST-OPT-20261216-2300`，已清理）：单次调用 input 26112 / output 9088 tokens、约 366 s（~25 tok/s，此前 407 s / 5436 tokens ≈13.4 tok/s），总耗时 442 s——剩余时间主要被 4B 模型自带的 thinking 输出（5–9k tokens）吃掉；`--thinking off` 与 `/no_think` 对 Qwen3-4B 均无效。
 - 实验并回滚：OpenClaw `agents.defaults.experimental.localModelLean=true` 能把输入从 26112 压到 14760（−43%）、首轮 171 s ≈36 tok/s，但小模型误触发 `tool_call` 进入工具调用死循环，总耗时超 7 分钟仍未完成；已改回 `false` 并重启 Gateway。改配置前备份 `openclaw.json.bak-lean-20261216-231612`。
-- 备份实测：`-DryRun` exit 0（提示 secondary 未配置）；`-SecondaryDestination D:\FDE-data\backup-secondary-test` exit 0（主 1623 文件/45.3 MB/2.0 s，第二目标 1623 文件/45.3 MB/5.4 s）；对该目录 `verify-backup.ps1 -Quick -Sample 50` → checked=50 diff=0；目标父目录不存在 → 主备份 ok、`warn: secondary backup target unavailable`、exit 3。测试目录与测试日志已删除。另修复：精简 PATH（无 System32）时 `robocopy` 无法解析却误报成功——改为 `Get-Command` 失败则回退 `%SystemRoot%\System32\robocopy.exe`，找不到或退出码为空/≥8 一律 exit 1；提交后重跑备份 1623 文件/45.3 MB/1.3 s，`verify-backup -Quick` checked=100 diff=0。
+- 备份实测：`-DryRun` exit 0（提示 secondary 未配置）；`-SecondaryDestination %USERPROFILE%\FDE-data\backup-secondary-test` exit 0（主 1623 文件/45.3 MB/2.0 s，第二目标 1623 文件/45.3 MB/5.4 s）；对该目录 `verify-backup.ps1 -Quick -Sample 50` → checked=50 diff=0；目标父目录不存在 → 主备份 ok、`warn: secondary backup target unavailable`、exit 3。测试目录与测试日志已删除。另修复：精简 PATH（无 System32）时 `robocopy` 无法解析却误报成功——改为 `Get-Command` 失败则回退 `%SystemRoot%\System32\robocopy.exe`，找不到或退出码为空/≥8 一律 exit 1；提交后重跑备份 1623 文件/45.3 MB/1.3 s，`verify-backup -Quick` checked=100 diff=0。
 - 配置实测：全部 `.ps1` 语法 0 错误；`FDE_CONFIG` 临时文件覆盖（`secondaryDir=X:\offsite-backup`、`kvCacheType=q4_0`）读回一致；`status.ps1` exit 0（Gateway live、Ollama ready 8 模型、备份 2376 文件/81.2 MB、账本 75 条）。`FDE Ollama Serve` 计划任务拉起的进程是否继承新用户环境变量未验证，日常由 `open-workbench` 等脚本拉起时会显式注入。
 
 ## 0.6.3 — 2026-12-16 14:25（新增运行状态总览 status.ps1）
 
 ### 变更
 
-- 新增 `scripts/status.ps1`：只读汇总项目盘/卷健康与剩余、Git 分支/HEAD/工作区/远端同步、Gateway `/health` 与 Ollama 模型数、3 个计划任务的 State/最近结果/下次运行、`D:\FDE-data\backup-current` 文件数与 backup.log 时效、`runs.jsonl` 条数、看板产物时间、最近 3 个任务；关键项异常（Gateway/Ollama 掉线、盘不健康、备份超 8 小时）时退出码 1。
+- 新增 `scripts/status.ps1`：只读汇总项目盘/卷健康与剩余、Git 分支/HEAD/工作区/远端同步、Gateway `/health` 与 Ollama 模型数、3 个计划任务的 State/最近结果/下次运行、`%USERPROFILE%\FDE-data\backup-current` 文件数与 backup.log 时效、`runs.jsonl` 条数、看板产物时间、最近 3 个任务；关键项异常（Gateway/Ollama 掉线、盘不健康、备份超 8 小时）时退出码 1。
 - README 目录树与「快速开始」、运维手册「每天怎么开工」补充 `status.ps1` 用法。
 
 ### 验证
 
-- `status.ps1` 实测：项目根 `D:\WangyiGer\FDE`（D 盘 Healthy，可用 64.7 GB）、Git `master @ 9a1700d` 干净、Gateway live、Ollama ready(8 个模型)、FDE Backup/Watchdog Ready、备份 0 小时前、账本 75 条、看板 100 KB，退出码 0。
+- `status.ps1` 实测：项目根 `.`（D 盘 Healthy，可用 64.7 GB）、Git `master @ 9a1700d` 干净、Gateway live、Ollama ready(8 个模型)、FDE Backup/Watchdog Ready、备份 0 小时前、账本 75 条、看板 100 KB，退出码 0。
 - 全部 `.ps1` 语法检查 0 错误；`selftest.ps1`（含运行时）13/13。
-## 0.6.2 — 2026-12-16 14:20（项目恢复到 D:\WangyiGer\FDE + Gateway 冷启动加固 + VBS 编码修复）
+## 0.6.2 — 2026-12-16 14:20（项目恢复到 . + Gateway 冷启动加固 + VBS 编码修复）
 
 ### 变更
 
-- **项目恢复到 `D:\WangyiGer\FDE`**：原 K/E 盘已不在系统中（机器只剩一块 NVMe 的 C/D 分区），从 `D:\FDE-data\backup-current`（0.6.1 / HEAD `0836a07`）robocopy 恢复：**2342 文件 / 84,959,077 字节**源/目标一致，`.git` 历史完整、`origin git@github.com:WangyiGer/FDE.git` 未变。
-- `openclaw.json` 的 9 条 `agents.entries.*.workspace` → `D:\WangyiGer\FDE\workspace-*`（改前备份 `openclaw.json.bak-d-migrate-20261216-135025`，9 个目录 `exists=True`）。
-- `D:\develop\fde-backup.vbs`、`fde-watchdog.vbs`、`fde-workbench.vbs`、`fde-run-06.cmd`、`fde-run-07.cmd`、`fde-run-real.cmd` 改为新项目根；重建启动文件夹 `FDE Gateway.vbs`；桌面快捷方式工作目录改为 `D:\WangyiGer\FDE`。
+- **项目恢复到 `.`**：原 K/E 盘已不在系统中（机器只剩一块 NVMe 的 C/D 分区），从 `%USERPROFILE%\FDE-data\backup-current`（0.6.1 / HEAD `0836a07`）robocopy 恢复：**2342 文件 / 84,959,077 字节**源/目标一致，`.git` 历史完整、`origin git@github.com:WangyiGer/FDE.git` 未变。
+- `openclaw.json` 的 9 条 `agents.entries.*.workspace` → `.\workspace-*`（改前备份 `openclaw.json.bak-d-migrate-20261216-135025`，9 个目录 `exists=True`）。
+- `%LOCALAPPDATA%\Tools\fde-backup.vbs`、`fde-watchdog.vbs`、`fde-workbench.vbs`、`fde-run-06.cmd`、`fde-run-07.cmd`、`fde-run-real.cmd` 改为新项目根；重建启动文件夹 `FDE Gateway.vbs`；桌面快捷方式工作目录改为 `.`。
 - 计划任务 `FDE Backup`（每 6 小时）、`FDE Watchdog`（每 15 分钟）在换盘后丢失，已重建为 Ready；`FDE Ollama Serve` 保持原样。
-- **修复 VBS 启动器中文注释导致 Gateway 起不来**：`D:\develop\fde-gateway.vbs`、`fde-watchdog.vbs` 和启动项 `FDE Gateway.vbs` 首行是 UTF-8 中文注释，`wscript` 在中文 Windows 按 ANSI(GBK) 解析会把注释行与下一行 `Set sh = ...` 一起吞掉，报 `Object required: 'sh'`；这就是之前 open-workbench 显示 `Gateway: down` 的根因。5 个 VBS 全部改为纯 ASCII（英文注释），`cscript` 语法校验逐个通过。
+- **修复 VBS 启动器中文注释导致 Gateway 起不来**：`fde-gateway.vbs`、`fde-watchdog.vbs` 和启动项 `FDE Gateway.vbs` 首行是 UTF-8 中文注释，`wscript` 在中文 Windows 按 ANSI(GBK) 解析会把注释行与下一行 `Set sh = ...` 一起吞掉，报 `Object required: 'sh'`；这就是之前 open-workbench 显示 `Gateway: down` 的根因。5 个 VBS 全部改为纯 ASCII（英文注释），`cscript` 语法校验逐个通过。
 - **`scripts/open-workbench.ps1`**：Ollama 等待 15→30s；Gateway 等待 20→150s（`-WaitSeconds` 可调）；检测到 Gateway 进程已在（冷启动中）时只等待不重复拉起；两者都在线返回 0、否则返回 1。
 - **`scripts/watchdog.ps1`**：Gateway 进程创建不足 150s 视为冷启动中，只等待不杀；恢复轮询 90→180s。
-- **`scripts/start-team.ps1`**：Gateway 拉起不再只依赖不存在的 `OpenClaw Gateway` 计划任务，任务缺失时依次回退 `D:\develop\fde-gateway.vbs` / `gateway.cmd`，进程已在时只等不重复拉起；等待 120→180s。
-- 文档路径统一：README、架构说明、团队总览、运维手册、参考项目清单、`scripts/README.md` 及脚本注释里的 `K:\FDE` 全部改为 `D:\WangyiGer\FDE`；`docs\运行位置与迁移记录.md` 新增「迁移 3：K 盘 → D:\WangyiGer\FDE」，并记入单盘风险与回滚步骤。
+- **`scripts/start-team.ps1`**：Gateway 拉起不再只依赖不存在的 `OpenClaw Gateway` 计划任务，任务缺失时依次回退 `fde-gateway.vbs` / `gateway.cmd`，进程已在时只等不重复拉起；等待 120→180s。
+- 文档路径统一：README、架构说明、团队总览、运维手册、参考项目清单、`scripts/README.md` 及脚本注释里的 `%USERPROFILE%\FDE` 全部改为 `.`；`docs\运行位置与迁移记录.md` 新增「迁移 3：K 盘 → .」，并记入单盘风险与回滚步骤。
 
 ### 验证
 
 - `selftest.ps1 -SkipRuntime` 11/11；`verify-acceptance.ps1` 33/33（含 Gateway live / Ollama 可用）；`smoke-test.ps1` 通过（封面 34.3 KB / 分镜动画 647.1 KB / 账本 75 条未写入）。
 - 真实模型调用：`run-task.ps1 -TaskId TEST-MODEL-20261216-1405 -Stages wenan`（`local/qwen3-4b-32k`，经 Gateway + Ollama）产出 `02-wenan.md`（2.4 KB，7 行分段表 + 钩子/结构判断），耗时 474s；验证后已清理测试任务目录，账本保持 75 条。
 - `open-workbench.ps1 -NoOpen` → `Gateway: live   Ollama: ready`（exit 0）；`watchdog.ps1 -DryRun` exit 0；全部 `.ps1` 语法检查 0 错误。
-- Gateway 冷启动实测：杀掉全部 gateway 进程后 `wscript //B D:\develop\fde-gateway.vbs`，**88.5 秒**后 `/health` 返回 `{"ok":true,"status":"live"}`（`--task-supervisor` 先起 supervisor 再派生监听进程，期间 `/health` 拒绝连接）。
+- Gateway 冷启动实测：杀掉全部 gateway 进程后 `wscript //B fde-gateway.vbs`，**88.5 秒**后 `/health` 返回 `{"ok":true,"status":"live"}`（`--task-supervisor` 先起 supervisor 再派生监听进程，期间 `/health` 拒绝连接）。
 ## 0.6.1 — 2026-12-15 10:30（桌面一键入口 + Ollama 自启修复）
 
 ### 变更
 
 - 新增 `scripts/open-workbench.ps1`：先探 Ollama（`11434`）和 Gateway（`18789`），缺哪个拉哪个，然后打开线上看板；`-NoOpen` 只做健康检查。
-- 新增 `D:\develop\fde-workbench.vbs`（隐藏窗口跑上面的脚本）与桌面快捷方式 **「FDE 数字员工团队」**（`wscript //B` → VBS，工作目录 `K:\FDE`）。
+- 新增 `%LOCALAPPDATA%\Tools\fde-workbench.vbs`（隐藏窗口跑上面的脚本）与桌面快捷方式 **「FDE 数字员工团队」**（`wscript //B` → VBS，工作目录 `%USERPROFILE%\FDE`）。
 - **修 `FDE Ollama Serve` 计划任务**：原动作把引号包进了 `Execute`（`"…\ollama.exe"`），且只有一个 2026-12-12 23:58 的一次性触发器，所以 `LastTaskResult=1`、永不重跑。改为 `Execute=ollama.exe`、`Arguments=serve`、触发器 `AtLogOn`、`MultipleInstances=IgnoreNew`、不设执行时限。
 - README 目录树与「快速开始」、运维手册「每天怎么开工」补上一键入口说明。
 
@@ -113,12 +113,12 @@
 
 ### 变更
 
-- **项目根从 `E:\FDE` 迁到 `K:\FDE`**：E 盘（USB 机械盘）坏块与 UASPStor 重置导致 Gateway 无法稳定监听，K 盘为本地 `Healthy` 盘、约 374.6 GB 空闲。复制后校验 2463 个文件 / 85.8 MB，`.git` 历史完整（HEAD `720c515`）。
-- `openclaw.json` 的 9 条 `agents.entries.*.workspace` 改为 `K:\FDE\workspace-*`，改前备份 `openclaw.json.bak-k-migrate-20261215-094343`。
+- **项目根从 `<旧盘>\FDE` 迁到 `%USERPROFILE%\FDE`**：E 盘（USB 机械盘）坏块与 UASPStor 重置导致 Gateway 无法稳定监听，K 盘为本地 `Healthy` 盘、约 374.6 GB 空闲。复制后校验 2463 个文件 / 85.8 MB，`.git` 历史完整（HEAD `720c515`）。
+- `openclaw.json` 的 9 条 `agents.entries.*.workspace` 改为 `%USERPROFILE%\FDE\workspace-*`，改前备份 `openclaw.json.bak-k-migrate-20261215-094343`。
 - **脚本不再写死盘符**：`backup-project.ps1`、`build-dashboard.ps1`、`start-team.ps1`、`verify-backup.ps1` 统一按 `$PSScriptRoot` 反推所在卷；看板元信息键 `eHealth/eFreeGB` → `drive/driveHealth/driveFreeGB`，`template.html` 的 `renderEnv()` 同步改为动态盘符。
-- `watchdog.ps1` 的 Gateway 重启分支改为「计划任务存在才 `schtasks`，否则杀 `gateway --port 18789` 僵尸进程 + `wscript //B D:\develop\fde-gateway.vbs`，最后兜底 `cmd /c gateway.cmd`」。
-- 新增 `D:\develop\fde-gateway.vbs` 与启动文件夹 `FDE Gateway.vbs`：`OpenClaw Gateway` 计划任务因 ACL 残留无法重建（Access denied），改用登录自启。
-- `fde-backup.vbs`、`fde-watchdog.vbs` 路径改为 `K:\FDE\scripts\...`；`FDE Backup`、`FDE Watchdog` 两个计划任务已重建并 Ready。
+- `watchdog.ps1` 的 Gateway 重启分支改为「计划任务存在才 `schtasks`，否则杀 `gateway --port 18789` 僵尸进程 + `wscript //B fde-gateway.vbs`，最后兜底 `cmd /c gateway.cmd`」。
+- 新增 `fde-gateway.vbs` 与启动文件夹 `FDE Gateway.vbs`：`OpenClaw Gateway` 计划任务因 ACL 残留无法重建（Access denied），改用登录自启。
+- `fde-backup.vbs`、`fde-watchdog.vbs` 路径改为 `%USERPROFILE%\FDE\scripts\...`；`FDE Backup`、`FDE Watchdog` 两个计划任务已重建并 Ready。
 - 文档全量对齐 K 盘：README、架构说明、团队总览、运维手册、`scripts/README.md`、参考项目清单，`docs\运行位置与迁移记录.md` 重写为「D→E→K」两次迁移的完整记录。
 
 ### 验证
@@ -260,7 +260,7 @@
 
 ### 变更
 
-- `verify-acceptance.ps1` 新增 3 项媒体检查：`05-cover.png` >10 KB、`06-storyboard.mp4` >100 KB、`D:\develop\ffmpeg\ffmpeg.exe` 可用；验收从 24 项扩到 **27 项**。
+- `verify-acceptance.ps1` 新增 3 项媒体检查：`05-cover.png` >10 KB、`06-storyboard.mp4` >100 KB、`ffmpeg` 可用；验收从 24 项扩到 **27 项**。
 - `docs/真实端到端验收报告.md` 增加“媒体产物”一节与检查项说明。
 
 ### 验证
@@ -285,7 +285,7 @@
 
 ### 变更
 
-- **FFmpeg 落地**：从 PyPI `imageio-ffmpeg` wheel 提取 `ffmpeg.exe` 到 `D:\develop\ffmpeg\`（9.0.2 essentials，105 MB），含 libx264/AAC/zoompan/drawtext，不再依赖慢速 GitHub 下载。
+- **FFmpeg 落地**：从 PyPI `imageio-ffmpeg` wheel 提取 `ffmpeg.exe` 到 `%LOCALAPPDATA%\Tools\ffmpeg\`（9.0.2 essentials，105 MB），含 libx264/AAC/zoompan/drawtext，不再依赖慢速 GitHub 下载。
 - **新增 `scripts/render-video.ps1`**：05 封面图 → 8 秒 1080x1920 MP4，封面缓慢推近 + 淡入淡出，H.264 + AAC 静音轨，`+faststart`。
 - **`run-task.ps1` 接入预览片**：06 过闸（非 FAIL）且同目录有 `05-cover.png` 时自动生成 `06-preview.mp4`；失败只提示，不影响剪辑清单。
 - 文档同步：README 2c、运维手册流水线节、架构说明技术栈、`scripts/README.md`。
@@ -300,7 +300,7 @@
 ### 变更
 
 - **备份一致性修复**：`backup-project.ps1` / `verify-backup.ps1` 排除 `workspace-*\memory` 与 `DREAMS.md`。这些文件由 Gateway 持续写入，备份时会出现“源有备份无 / SHA256 差异”的假失败。
-- 清理 `D:\FDE-data\backup-current` 中旧记忆副本，保持镜像干净。
+- 清理 `%USERPROFILE%\FDE-data\backup-current` 中旧记忆副本，保持镜像干净。
 
 ### 验证
 
@@ -335,12 +335,12 @@
 
 ### 变更
 
-- **新增 `scripts/restore-project.ps1`**：从 `D:\FDE-data\backup-current` 恢复到指定目录；默认目标非空拒绝覆盖（`-Force` 才覆盖）；恢复前做 100 文件抽查；可 `-RunSelftest` 恢复后跑静态自检；恢复后不会自动改 `openclaw.json`。
+- **新增 `scripts/restore-project.ps1`**：从 `%USERPROFILE%\FDE-data\backup-current` 恢复到指定目录；默认目标非空拒绝覆盖（`-Force` 才覆盖）；恢复前做 100 文件抽查；可 `-RunSelftest` 恢复后跑静态自检；恢复后不会自动改 `openclaw.json`。
 - 文档同步：`scripts/README.md`、运维手册备份节。
 
 ### 验证
 
-- 演练恢复到 `D:\FDE-data\restore-drill-20261213`：1646 个文件，2.9 秒。
+- 演练恢复到 `%USERPROFILE%\FDE-data\restore-drill-20261213`：1646 个文件，2.9 秒。
 - 恢复目录 `selftest.ps1 -SkipRuntime`：11/11 通过（目录、语法、账本 75 条、06/07 闸门、fixtures、看板）。
 - 演练目录测完已删除，未进入 git。
 
@@ -348,7 +348,7 @@
 
 ### 变更
 
-- **`start-team.ps1` 新增 `[0/4] 存储与备份`**：启动时先打印 E 盘 `HealthStatus` 与剩余空间；读 `D:\FDE-data\backup.log` 判断最近备份是否超过 8 小时；再调 `verify-backup.ps1 -Quick` 抽查 100 个文件。任何一项异常只打印警告，不阻断启动。
+- **`start-team.ps1` 新增 `[0/4] 存储与备份`**：启动时先打印 E 盘 `HealthStatus` 与剩余空间；读 `%USERPROFILE%\FDE-data\backup.log` 判断最近备份是否超过 8 小时；再调 `verify-backup.ps1 -Quick` 抽查 100 个文件。任何一项异常只打印警告，不阻断启动。
 - 文档同步：`scripts/README.md`、运维手册“每天怎么开工”。
 
 ### 验证
@@ -359,7 +359,7 @@
 
 ### 变更
 
-- **新增 `scripts/verify-backup.ps1`**：先比对源/备份文件清单（源有备份无、备份有源无），再逐文件 SHA256；不创建临时目录；支持 `-Quick -Sample 100` 抽查；日志 `D:\FDE-data\backup-verify.log`，退出码 0/1/2。
+- **新增 `scripts/verify-backup.ps1`**：先比对源/备份文件清单（源有备份无、备份有源无），再逐文件 SHA256；不创建临时目录；支持 `-Quick -Sample 100` 抽查；日志 `%USERPROFILE%\FDE-data\backup-verify.log`，退出码 0/1/2。
 - **文档同步**：`scripts/README.md`、运维手册备份节补充校验命令。
 
 ### 验证
@@ -371,23 +371,23 @@
 
 ### 变更
 
-- **新增 `scripts/backup-project.ps1`**：把 `E:\FDE` 用 `robocopy /MIR` 镜像到 `D:\FDE-data\backup-current`，排除 `_scratch`、`archive\logs`、`*.log`；检测到 `run-task.ps1` 正在跑时跳过（退出码 2），日志写 `D:\FDE-data\backup.log`。
-- **新增计划任务 `FDE Backup`**：每 6 小时经 `D:\develop\fde-backup.vbs` 隐藏窗口运行；可 `schtasks /delete /tn "FDE Backup" /f` 停用。
+- **新增 `scripts/backup-project.ps1`**：把 `<旧盘>\FDE` 用 `robocopy /MIR` 镜像到 `%USERPROFILE%\FDE-data\backup-current`，排除 `_scratch`、`archive\logs`、`*.log`；检测到 `run-task.ps1` 正在跑时跳过（退出码 2），日志写 `%USERPROFILE%\FDE-data\backup.log`。
+- **新增计划任务 `FDE Backup`**：每 6 小时经 `%LOCALAPPDATA%\Tools\fde-backup.vbs` 隐藏窗口运行；可 `schtasks /delete /tn "FDE Backup" /f` 停用。
 - **文档同步**：README 常用命令、运维手册备份节、团队总览风险节、迁移记录均补充项目级备份说明。
 
 ### 验证
 
 - 首次镜像：1644 个文件 / 40.1 MB，34 秒，`robocopy=1`。
-- 计划任务立即触发：增量 0.4 秒，`LastTaskResult=0`，日志 `D:\FDE-data\backup.log` 记录 source/backup 文件数一致。
+- 计划任务立即触发：增量 0.4 秒，`LastTaskResult=0`，日志 `%USERPROFILE%\FDE-data\backup.log` 记录 source/backup 文件数一致。
 - 随机抽 30 个备份文件与源文件做 SHA256 比对，0 差异。
 
-## 0.4.0 — 2026-12-13 02:30（迁至 E:\FDE）
+## 0.4.0 — 2026-12-13 02:30（迁至 <旧盘>\FDE）
 
 ### 变更
 
-- **项目根从 `D:\FDE-data\root` 迁到 `E:\FDE`**：`robocopy /MIR` 同步后逐文件 SHA256 比对，1717 个文件全部一致（唯一差异是复制中的日志）。
-- **9 个 Agent workspace 切到 E 盘**：改 `openclaw.json` 中 9 处 `workspace`，Gateway 热加载生效；`openclaw agents list` 显示全部指向 `E:\FDE\workspace-*`。`agentDir` 保持 C 盘。
-- **外围运行文件同步**：`D:\develop\fde-watchdog.vbs`、`fde-run-06/07/real.cmd` 内路径改到 `E:\FDE`；`start-team.ps1` 提示同步更新。
+- **项目根从 `%USERPROFILE%\FDE-data\root` 迁到 `<旧盘>\FDE`**：`robocopy /MIR` 同步后逐文件 SHA256 比对，1717 个文件全部一致（唯一差异是复制中的日志）。
+- **9 个 Agent workspace 切到 E 盘**：改 `openclaw.json` 中 9 处 `workspace`，Gateway 热加载生效；`openclaw agents list` 显示全部指向 `<旧盘>\FDE\workspace-*`。`agentDir` 保持 C 盘。
+- **外围运行文件同步**：`%LOCALAPPDATA%\Tools\fde-watchdog.vbs`、`fde-run-06/07/real.cmd` 内路径改到 `<旧盘>\FDE`；`start-team.ps1` 提示同步更新。
 - **修复 `selftest.ps1` 的“最近任务”选择**：原来按任务目录 `LastWriteTime` 排序，镜像复制刷新目录时间后会误选旧任务 `DEMO-20261212-004` 并报 06/07 闸门失败；改为从 `runs.jsonl` 取每阶段最新一条 `gate=PASS` 且非“被 #/误触发”的记录，再校验对应任务。
 - **新增 `docs/运行位置与迁移记录.md`**：记录当前根、E 盘硬件风险、验证结果与回滚步骤。
 
@@ -395,11 +395,11 @@
 
 - `selftest.ps1`（含运行时）：13 项全过（Gateway live、Ollama 8 个模型）。
 - `verify-acceptance.ps1 -SkipRuntime`：22 项全过（02–07 六段、六段闸门、最终记录 #55/#61/#66/#73/#70/#74、11 个 fixture、看板）。
-- `openclaw agents list`：9 个 Agent，Workspace 均为 `E:\FDE\workspace-*`。
+- `openclaw agents list`：9 个 Agent，Workspace 均为 `<旧盘>\FDE\workspace-*`。
 
 ### 风险
 
-- E 盘卷仍 `Dirty / Spot Fix Needed`，`chkdsk` 未完成，重负载时 USB 桥会重置；`D:\FDE-data\root` 保留为回滚备份，未删除。
+- E 盘卷仍 `Dirty / Spot Fix Needed`，`chkdsk` 未完成，重负载时 USB 桥会重置；`%USERPROFILE%\FDE-data\root` 保留为回滚备份，未删除。
 
 ## 0.3.3 — 2026-12-13 凌晨（验收复核 + 看板最终版）
 
@@ -457,7 +457,7 @@
 - **07 标签参数化**：去掉「行政转项目」等旧域标签，改 FDE/AI 落地主题；第二候选标题优先用副标题。
 - **探针数字归一**：`1 万` 与材料里的「一万个」视为同一事实，不再误判无来源。
 - **闸门回归 fixture**：`scripts/tests/test-gates.ps1` + 4 个 fixture（合规分镜、自编导流、缺来源、有来源），已接进 `selftest.ps1` 第 4b 项。
-- **运行时守护**：`scripts/watchdog.ps1`，健康静默、异常才重启 Gateway/Ollama，流水线在跑时跳过；计划任务 `FDE Watchdog` 每 15 分钟经 `D:\develop\fde-watchdog.vbs` 隐藏运行，日志 `data/watchdog.log`。
+- **运行时守护**：`scripts/watchdog.ps1`，健康静默、异常才重启 Gateway/Ollama，流水线在跑时跳过；计划任务 `FDE Watchdog` 每 15 分钟经 `%LOCALAPPDATA%\Tools\fde-watchdog.vbs` 隐藏运行，日志 `data/watchdog.log`。
 
 ### 修复
 
@@ -474,14 +474,14 @@
 
 ### 变更
 
-- **工程化整理**：目录改为 `docs / scripts / data / dashboard / tasks / config / archive / _scratch`；脚本全部按 `$PSScriptRoot` 自解析根目录，不再写死 `D:\FDE-data\root`；`runs.jsonl` 迁到 `data/`。
+- **工程化整理**：目录改为 `docs / scripts / data / dashboard / tasks / config / archive / _scratch`；脚本全部按 `$PSScriptRoot` 自解析根目录，不再写死 `%USERPROFILE%\FDE-data\root`；`runs.jsonl` 迁到 `data/`。
 - **06 剪辑清单确定性生成**：`run-task.ps1` 新增 `Build-JianJi`，按 04 分镜表拼五段清单；闸门新增"镜数一致 / 时长上限 ≥ 分镜总时长 / 待补超限即 FAIL"。
 - **07 发布计划确定性生成**：新增 `Build-Fabu`，标题取自 05、日期用真实星期、合规清单不含数字；闸门新增中文日期星期核对、百分比/倍数拦截、背书拦截。
 - **06/07 保留模型入口**：加 `-JianJiModel` / `-FabuModel` 才走模型。
 
 ### 修复
 
-- Gateway 启动失败 `AuthProfileStoreUnreadableError`：9 处 `agentDir` 从 D 盘改回 `C:\Users\WYG\.openclaw\agents\<id>\agent`。
+- Gateway 启动失败 `AuthProfileStoreUnreadableError`：9 处 `agentDir` 从 D 盘改回 `%USERPROFILE%\.openclaw\agents\<id>\agent`。
 - 长回答被中断（HTTP 500）：`models.providers.local.timeoutSeconds = 720`。
 - Ollama 随计划任务被回收：改为 `Start-Process` 常驻。
 - 网关失败被记成成功：错误识别补 `Agent run failed` / `request failed` / `provider internal error`。
@@ -489,7 +489,7 @@
 ### 归档
 
 - 测试目录 `TEST-06` 已删除，对应记录 #30 标注"脚本自测用"。
-- 旧的 `openclaw.json.bak*`、`D:\develop` 过期日志迁入 `archive/`，只保留最近 3 份备份与最近 2 份日志。
+- 旧的 `openclaw.json.bak*`、`%LOCALAPPDATA%\Tools` 过期日志迁入 `archive/`，只保留最近 3 份备份与最近 2 份日志。
 
 ## 0.1.0 — 2026-12-11
 

@@ -3,7 +3,7 @@
  *
  * 本机踩过的坑都固化在这里：
  *   1) gateway.cmd 里写死了豆包沙箱的 node 路径，计划任务在沙箱外起不来，18789 不监听；
- *   2) openclaw 装在含中文的路径下（D:\软件\...），某些子进程处理不好，需要 ASCII 联接；
+ *   2) openclaw 装在含中文的路径下（<中文安装目录>\...），某些子进程处理不好，需要 ASCII 联接；
  *   3) 计划任务是通过 gateway.vbs -> gateway.cmd 启动的，脚本里必须用系统 Node。
  *
  * 用法：
@@ -74,7 +74,7 @@ function systemNode() {
   if (args.node) return args.node;
   if (process.env.OPENCLAW_NODE && fs.existsSync(process.env.OPENCLAW_NODE)) return process.env.OPENCLAW_NODE;
   if (process.platform === 'win32') {
-    const cands = ['D:\\develop\\Node.js\\node.exe', path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'node.exe')];
+    const cands = [path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'node.exe')];
     for (const c of cands) if (c && fs.existsSync(c)) return c;
     try {
       return execFileSync('where.exe', ['node'], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean)[0].trim();
