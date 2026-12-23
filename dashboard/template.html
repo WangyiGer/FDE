@@ -227,7 +227,7 @@
   <section class="kpis" id="kpis"></section>
 
   <section class="panel">
-    <div class="panel-head"><h2>运行环境</h2><span class="hint">构建时快照：磁盘 / 备份 / 媒体链 / 远端</span></div>
+    <div class="panel-head"><h2>运行环境</h2><span class="hint">构建时快照：磁盘 / Gateway 托管 / 备份与校验 / 媒体链 / 远端</span></div>
     <div class="env-grid" id="envGrid"></div>
   </section>
 
@@ -586,9 +586,14 @@ function renderEnv(){
   const drive = s.drive || '项目盘';
   const secTitle = !s.secondaryDir ? '未配置' : (s.secondaryAvailable ? (secAge === null ? '无记录' : `${secAge} 小时前`) : '未接入');
   const secFoot = !s.secondaryDir ? 'backup.secondaryDir 为空' : (s.secondaryAvailable ? `${s.secondaryDir}${s.secondaryAt ? ' · ' + s.secondaryAt : ''}` : `未接入 ${s.secondaryDir}`);
+  const gwOk = !!(s.gatewayLive && s.gatewayTaskState === 'Running');
+  const gwVal = s.gatewayLive ? (gwOk ? '计划任务托管中' : '运行(非任务托管)') : '未运行';
+  const gwFoot = `OpenClaw Gateway 任务: ${s.gatewayTaskState || '未知'}`;
   const cards = [
     { k:`${drive} 盘`, v:s.driveHealth || '未知', f:`剩余 ${s.driveFreeGB ?? '—'} GB`, cls:(s.driveHealth === 'Healthy' ? 'ok' : 'warn') },
+    { k:'Gateway 托管', v:gwVal, f:gwFoot, cls:(gwOk ? 'ok' : 'warn') },
     { k:'主备份', v:(age === null ? '无记录' : `${age} 小时前`), f:(s.backupAt || 'backup.log 未找到'), cls:(age !== null && age <= 8 ? 'ok' : 'warn') },
+    { k:'备份校验', v:(s.verifyOk ? 'SHA256 通过' : '未通过'), f:`${s.verifySummary || '—'}${s.verifyAt ? ' · ' + s.verifyAt : ''}`, cls:(s.verifyOk ? 'ok' : 'warn') },
     { k:'离盘备份', v:secTitle, f:secFoot, cls:(secOk ? 'ok' : 'warn') },
     { k:'FFmpeg', v:(s.ffmpeg ? '可用' : '缺失'), f:(s.ffmpegPath || 'ffmpeg'), cls:(s.ffmpeg ? 'ok' : 'warn') },
     { k:'Git 远端', v:(s.gitCommit || '—'), f:(s.gitRemote || '未配置 origin'), cls:(s.gitRemote ? 'ok' : 'warn') }

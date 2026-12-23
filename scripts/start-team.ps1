@@ -9,7 +9,7 @@ $cfg = Get-FdeConfig
 $root = Split-Path $PSScriptRoot -Parent
 $ollamaExe  = [string]$cfg.tools.ollama
 $ollamaApp  = [string]$cfg.tools.ollamaApp
-$gatewayTask = 'OpenClaw Gateway'
+$gatewayTask = Get-FdeGatewayTaskName
 $healthUrl  = [string]$cfg.urls.gatewayHealth
 $ollamaUrl  = [string]$cfg.urls.ollamaTags
 $gatewayVbs = [string]$cfg.launchers.gatewayVbs
@@ -94,35 +94,20 @@ if (Test-Http $ollamaUrl) {
 }
 
 # ---------- 2. Gateway ----------
-if (-not (Test-Http $healthUrl)) {
-    $hasGwTask = $false
-    try { $hasGwTask = [bool](Get-ScheduledTask -TaskName $gatewayTask -ErrorAction Stop) } catch { $hasGwTask = $false }
-    $gwProcs = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -and $_.CommandLine -match 'gateway\s+--port\s+18789' })
-    if ($gwProcs.Count -gt 0) {
-        Write-Host '[2/4] Gateway 进程已存在但尚未监听，等待冷启动完成（不重复拉起）...'
-    } elseif ($hasGwTask) {
-        Write-Host '[2/4] Gateway 未监听 18789，正在通过计划任务拉起...'
-        schtasks /run /tn $gatewayTask | Out-Null
-    } elseif ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
-        Write-Host '[2/4] Gateway 未监听 18789，正在通过 VBS 隐藏拉起（冷启动约 1-2 分钟）...'
-        Start-Process -FilePath 'wscript.exe' -ArgumentList '//B', "`"$gatewayVbs`"" -WindowStyle Hidden
-    } elseif ($gatewayCmd -and (Test-Path -LiteralPath $gatewayCmd)) {
-        Write-Host '[2/4] Gateway 未监听 18789，直接启动 gateway.cmd...'
-        Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c',"`"$gatewayCmd`"" -WindowStyle Hidden
-    } else {
-        Write-Host '[2/4] Gateway 启动脚本缺失：检查 scripts\fde.config.json 的 launchers'
-    }
-    for ($i = 0; $i -lt 45; $i++) {
+if (-not (Test-Http $healthUrl 4)) {
+    $mode = Start-FdeGatewayManaged
+    Write-Host ("[2/4] Gateway 未监听，拉起方式: {0}（冷启动最长等待 240 秒）..." -f $mode)
+    $deadline = (Get-Date).AddSeconds(240)
+    while ((Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 4
-        if (Test-Http $healthUrl) { break }
+        if (Test-Http $healthUrl 4) { break }
     }
 }
-if (Test-Http $healthUrl) {
+if (Test-Http $healthUrl 4) {
     Write-Host '[2/4] Gateway 正常 (127.0.0.1:18789)'
 } else {
     Write-Host ("[2/4] Gateway 未起来，排查日志：{0}\openclaw\openclaw-<日期>.log" -f (Join-Path $env:TEMP ''))
-    Write-Host '      也可以跑：openclaw doctor'
+    Write-Host '      也可以跑：scripts\install-scheduled-tasks.ps1（修复计划任务托管）或 openclaw doctor'
 }
 
 # ---------- 3. 配置校验 ----------

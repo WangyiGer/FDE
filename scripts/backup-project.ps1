@@ -1,14 +1,16 @@
 # backup-project.ps1 — 把项目盘增量镜像到本机备份目录，可选再镜像一份到第二目标（移动硬盘/网盘同步目录）
-# 用法： pwsh -NoProfile -File .\scripts\backup-project.ps1 [-Destination <dir>] [-SecondaryDestination <dir>] [-SkipSecondary] [-DryRun]
+# 用法： pwsh -NoProfile -File .\scripts\backup-project.ps1 [-Destination <dir>] [-SecondaryDestination <dir>] [-SkipSecondary] [-SkipVerify] [-DryRun]
 # 默认路径来自 scripts\fde.config.json（backup.dir / backup.secondaryDir），本机可在 config\fde.local.json 覆盖
-# 逻辑：流水线在跑就跳过；否则 robocopy /MIR，只镜像项目文件，排除 _scratch、archive\logs、Agent 运行期记忆与日志
-#       主备份成功后，若配置了第二目标则再镜像一次（第二目标不可用或失败时记日志并以 3 退出，主备份不受影响）
-# 退出码：0 成功；1 主备份失败；2 因流水线在跑跳过；3 主备份成功但第二目标失败/不可用
+# 逻辑：互斥锁防并发 + 流水线在跑就跳过；否则 robocopy /MIR，只镜像项目文件，排除 _scratch、archive\logs、Agent 运行期记忆与日志
+#       主备份成功后自动做抽样 SHA256 校验（清单全量比 + 200 文件哈希，可用 -SkipVerify 跳过）；
+#       若配置了第二目标则再镜像一次（第二目标不可用或失败时记日志并以 3 退出，主备份不受影响）
+# 退出码：0 成功；1 主备份失败或校验不一致；2 因流水线在跑/另一备份实例在跑而跳过；3 主备份成功但第二目标失败/不可用
 
 param(
     [string]$Destination = '',
     [string]$SecondaryDestination = '',
     [switch]$SkipSecondary,
+    [switch]$SkipVerify,
     [switch]$DryRun
 )
 
@@ -29,6 +31,16 @@ function Write-Log([string]$m, [string]$LogPath = $log) {
     Add-Content -LiteralPath $LogPath -Value $line -Encoding UTF8
     Write-Host $line
 }
+
+# 跨进程互斥：即使外部 VBS/手工调用并发触发，同一时刻也只有一个备份在写镜像目录
+$script:mutex = Enter-FdeMutex 'Local\FDE.Backup.Mutex'
+if ($null -eq $script:mutex) {
+    Write-Log 'skip backup: another backup instance is running'
+    exit 2
+}
+
+try {
+# --- 原备份主体（在 try 内，确保 finally 释放互斥锁；try 内 exit 也会先执行 finally） ---
 
 function Test-PipelineBusy {
     $procs = Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue
@@ -103,6 +115,19 @@ $dstSize = [math]::Round(((Get-ChildItem $Destination -Recurse -File -ErrorActio
 
 Write-Log ("ok: source={0} files, backup={1} files, {2} MB, robocopy={3}, elapsed={4:N1}s" -f $srcCount, $dstCount, $dstSize, $code, $sw.Elapsed.TotalSeconds)
 
+# ---------- 自动抽样校验（清单全量 diff + 200 文件 SHA256） ----------
+if (-not $SkipVerify -and $Destination -eq $defaultDest) {
+    $verifyScript = Join-Path $PSScriptRoot 'verify-backup.ps1'
+    if (Test-Path -LiteralPath $verifyScript) {
+        & pwsh -NoProfile -File $verifyScript -Quick -Sample 200 *> $null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "FAILED: post-backup sample verify returned exit=$LASTEXITCODE (see $cfg.backup.verifyLog)"
+            exit 1
+        }
+        Write-Log 'verify-ok: post-backup quick(200) sample + manifest check passed'
+    }
+}
+
 # ---------- 第二目标（离盘/异地） ----------
 if ($SkipSecondary -or -not $SecondaryDestination) {
     if (-not $SkipSecondary) { Write-Host '（未配置第二备份目标：在 config\fde.local.json 设置 backup.secondaryDir 即可启用离盘备份）' }
@@ -128,3 +153,6 @@ $dst2Count = (Get-ChildItem -LiteralPath $SecondaryDestination -Recurse -File -E
 $dst2Size = [math]::Round(((Get-ChildItem -LiteralPath $SecondaryDestination -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB), 1)
 Write-Log ("ok-secondary: source={0} files, backup={1} files, {2} MB, robocopy={3}, elapsed={4:N1}s, target={5}" -f $srcCount, $dst2Count, $dst2Size, $code2, $sw2.Elapsed.TotalSeconds, $SecondaryDestination) $secLog
 exit 0
+} finally {
+    if ($script:mutex) { Exit-FdeMutex $script:mutex }
+}

@@ -88,6 +88,29 @@ if ($secondaryDir -and $secondaryLog -and (Test-Path -LiteralPath $secondaryLog)
 
 $ffmpegExe = Resolve-FdeTool ffmpeg
 $ffmpegExists = [bool]($ffmpegExe -and (Test-Path -LiteralPath $ffmpegExe))
+
+# Gateway 计划任务托管与健康状态（构建时只读快照）
+$gwTaskState = '未安装'
+try { $gt = Get-FdeGatewayTask; if ($gt) { $gwTaskState = [string]$gt.State } } catch { }
+$gwLive = $false
+try { $hr = Invoke-RestMethod ([string]$cfg.urls.gatewayHealth) -TimeoutSec 5 -ErrorAction Stop; $gwLive = [bool]$hr.ok } catch { }
+
+# 最近一次备份哈希校验结果
+$verifyOk = $false
+$verifyAt = ''
+$verifySummary = '尚无校验记录'
+$vfLog = [string]$cfg.backup.verifyLog
+if ($vfLog -and (Test-Path -LiteralPath $vfLog)) {
+    $vTail = Get-Content -LiteralPath $vfLog -Tail 1 -Encoding UTF8
+    if ($vTail -match '^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+(ok|FAILED):\s*(.*)$') {
+        $verifyAt = $Matches[1].Substring(5, 11)
+        $verifyOk = ($Matches[2] -eq 'ok')
+        $rest = $Matches[3]
+        $modeName = ''
+        if ($rest -match 'mode=([^,]+)') { $modeName = $Matches[1] }
+        $verifySummary = if ($verifyOk) { "diff=0 · $modeName" } else { '存在差异/缺失' }
+    } else { $verifySummary = '校验日志格式异常' }
+}
 $gitCommit = ''
 $gitRemote = ''
 $gitExe = Resolve-FdeTool git -PreferPath
@@ -159,6 +182,11 @@ $meta = [ordered]@{
         driveFreeGB    = $driveFreeGB
         backupAt       = $backupAt
         backupAgeHours = $backupAgeHours
+        gatewayTaskState      = $gwTaskState
+        gatewayLive           = $gwLive
+        verifyOk              = $verifyOk
+        verifyAt              = $verifyAt
+        verifySummary         = $verifySummary
         secondaryDir          = $secondaryDir
         secondaryAvailable    = $secondaryAvailable
         secondaryAt           = $secondaryAt

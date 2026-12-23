@@ -15,10 +15,13 @@
     "ollamaApp": "%LOCALAPPDATA%\\Programs\\Ollama\\ollama app.exe"
   },
   "launchers": {
-    "gatewayVbs": "D:\\develop\\fde-gateway.vbs",
-    "gatewayCmd": "%USERPROFILE%\\.openclaw\\gateway.cmd"
+    "gatewayTask": "OpenClaw Gateway",
+    "gatewayVbs": "%FDE_ROOT%\\scripts\\launchers\\gateway.vbs",
+    "gatewayCmd": "%USERPROFILE%\\.openclaw\\gateway.cmd",
+    "openclawEntry": "C:\\OpenClawApp\\dist\\index.js"
   },
   "gateway": {
+    "port": 18789,
     "lockDir": "%USERPROFILE%\\.openclaw\\tmp\\openclaw"
   },
   "ollama": {

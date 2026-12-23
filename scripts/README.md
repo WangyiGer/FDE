@@ -2,19 +2,22 @@
 
 | 脚本 | 作用 | 常用命令 |
 |---|---|---|
-| `fde.config.json` / `fde-env.ps1` | 统一配置：备份目录与日志、git/ffmpeg/ollama 路径、Gateway 启动器与锁目录（`gateway.lockDir`）、Ollama 显存参数、健康检查/看板 URL；另提供 `Clear-FdeGatewayLockArtifacts` / `Stop-FdeStaleGatewayWrappers` 供守护与启动脚本清理残留锁守卫；脚本 dot-source `fde-env.ps1` 后 `Get-FdeConfig` 读取，本机覆盖写 `config/fde.local.json`（不入库），`FDE_CONFIG` 环境变量可整份替换 | `. .\scripts\fde-env.ps1; $cfg = Get-FdeConfig` |
-| `start-team.ps1` | 先查项目盘健康、备份时效并抽查 100 个文件，再拉起 Ollama（注入显存环境变量）、Gateway，校验配置并列出 9 个 Agent | `pwsh -File .\scripts\start-team.ps1` |
+| `fde.config.json` / `fde-env.ps1` | 统一配置：备份目录与日志、git/ffmpeg/ollama 路径、Gateway 计划任务名/启动器/端口/锁目录（`launchers.gatewayTask`、`gateway.port`、`gateway.lockDir`）、Ollama 显存参数、健康检查/看板 URL；提供锁清理、`Stop-FdeGatewayProcesses`（无 Ctrl+C 的树清理）、`Start-FdeGatewayManaged`（优先走计划任务）与 `Enter-FdeMutex`/`Exit-FdeMutex`（跨进程互斥锁）；本机覆盖写 `config/fde.local.json`（不入库），`FDE_CONFIG` 环境变量可整份替换 | `. .\scripts\fde-env.ps1; $cfg = Get-FdeConfig` |
+| `install-scheduled-tasks.ps1` | 幂等安装/修复全部计划任务（`OpenClaw Gateway`、`FDE Watchdog`、`FDE Backup`、`FDE Backup Verify`、`FDE Ollama Serve`）与启动器，自动纠正 `OpenClaw Gateway` Action 回官方 `~\.openclaw\gateway.vbs`，`FDE Watchdog` 每 5 分钟巡检且有界任务均设 `ExecutionTimeLimit` 防卡死占槽，清理重复登录自启项，改前自动备份旧配置到 `archive/runtime-backup-*` | `pwsh -File .\scripts\install-scheduled-tasks.ps1`（先加 `-DryRun` 预览） |
+| `start-ollama-serve.ps1` | `FDE Ollama Serve` 任务的 Action：幂等检测/拉起 Ollama（带显存参数），若 11434 已就绪立即退出 0，避免与托盘 `Ollama.lnk` 抢端口产生 `0xC000013A` | `pwsh -File .\scripts\start-ollama-serve.ps1` |
+| `launchers\*.vbs` | 计划任务用隐藏启动器（4 个 VBS 全部 `True` 等待并返回真实退出码，绝无 `False` 假完成；`gateway.vbs` 只做 `schtasks /run` 请求 Task Scheduler 拉起 `OpenClaw Gateway`）；纯 ASCII 无 BOM，项目根自动按相对位置推导 | 由计划任务调用，或 `wscript.exe //B <vbs路径>` |
+| `start-team.ps1` | 先查项目盘健康、备份时效并抽查 100 个文件，再拉起 Ollama（注入显存环境变量）、Gateway（走 `Start-FdeGatewayManaged`），校验配置并列出 9 个 Agent | `pwsh -File .\scripts\start-team.ps1` |
 | `run-task.ps1` | 8 阶段流水线入口（06/07 默认脚本生成；05 过闸后自动出封面图，06 过闸后自动出分镜动画并优先用 `media/` 片段，07 过闸后自动打发布包；`-Narrate` 出中文旁白版；`-BurnSubtitles` 在片段模式烧录字幕；`-NoLedger` 仅冒烟测试） | `pwsh -File .\scripts\run-task.ps1 -TaskId <id> -Stages <阶段> [-Narrate] [-BurnSubtitles]` |
 | `smoke-test.ps1` | 用真实任务 03/04 跑 05+06 媒体链路冒烟，不写账本，默认测完清理；加 `-Narrate` 测旁白链路 | `pwsh -File .\scripts\smoke-test.ps1 [-Narrate]` |
 | `check-artifact.ps1` | 结构闸门，退出码 0/1 | `pwsh -File .\scripts\check-artifact.ps1 -Stage <阶段> -Path <产出>` |
 | `runlog.ps1` | `runs.jsonl` 读写函数（被下面两个引用） | 不单独调用 |
 | `rate-run.ps1` | 评分、备忘、补录 | `pwsh -File .\scripts\rate-run.ps1 -Action list` |
 | `build-dashboard.ps1` | 生成 `dashboard/index.html`（运行环境快照含项目盘、主备份、离盘备份、FFmpeg、Git 远端） | `pwsh -File .\scripts\build-dashboard.ps1` |
-| `selftest.ps1` | 目录/语法/账本/闸门/锁清理/看板/运行时自检 | `pwsh -File .\scripts\selftest.ps1` |
+| `selftest.ps1` | 目录/语法/账本/闸门/锁清理/跨进程互斥锁与启动器及任务配置规范/看板/运行时自检（`SkipRuntime` 共 21 项） | `pwsh -File .\scripts\selftest.ps1` |
 | `clean.ps1` | 按保留策略归档日志、清空 `_scratch` | `pwsh -File .\scripts\clean.ps1 -WhatIf` |
-| `watchdog.ps1` | 守护 Gateway/Ollama，流水线在跑时不重启；重启 Gateway 前自动清理残留锁守卫与 `gateway.cmd` 包装 | `pwsh -File .\scripts\watchdog.ps1 -DryRun` |
-| `open-workbench.ps1` | 一键确保 Ollama/Gateway 在线并打开看板；Gateway 进程不在时先清残留锁/包装进程再拉起 | `pwsh -File .\scripts\open-workbench.ps1 -NoOpen` |
-| `backup-project.ps1` | 项目文件镜像到 `backup.dir`（默认 `D:\FDE-data\backup-current`），排除 Agent 运行期记忆与日志，流水线在跑时跳过；加 `-SecondaryDestination <目录>` 或配置 `backup.secondaryDir` 可再镜像一份到离盘/外接盘（本机已配置 `K:\FDE-backup`）；退出码 0 成功 / 1 主备份失败 / 2 流水线忙 / 3 第二目标失败 | `pwsh -File .\scripts\backup-project.ps1 -DryRun`；`pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination K:\FDE-backup` |
+| `watchdog.ps1` | 守护 Gateway/Ollama（计划任务每 5 分钟调用）：跨进程互斥锁防并发、双探测防误杀、240s 冷启动保护窗口；重启走 `OpenClaw Gateway` 计划任务并先无 Ctrl+C 清理进程树与残留锁（任务带 `IgnoreNew` + 10min 超时上限防占槽） | `pwsh -File .\scripts\watchdog.ps1 -DryRun` |
+| `open-workbench.ps1` | 一键确保 Ollama/Gateway 在线并打开看板；统一通过 `Start-FdeGatewayManaged`（优先计划任务）拉起，默认最长等 240s | `pwsh -File .\scripts\open-workbench.ps1 -NoOpen` |
+| `backup-project.ps1` | 项目文件镜像到 `backup.dir`（默认 `D:\FDE-data\backup-current`），排除 Agent 运行期记忆与日志；带互斥锁 `Local\FDE.Backup.Mutex` 防并发，主镜像后自动做 `quick(200)` 抽样哈希+清单校验（`-SkipVerify` 可跳过）；加 `-SecondaryDestination` 或配置 `backup.secondaryDir` 可双写离盘；退出码 0 成功 / 1 主备份或校验失败 / 2 流水线忙或并发跳过 / 3 第二目标失败 | `pwsh -File .\scripts\backup-project.ps1 -DryRun`；`pwsh -File .\scripts\backup-project.ps1 -SecondaryDestination K:\FDE-backup` |
 | `verify-backup.ps1` | 先比对源/备份文件清单，再逐文件 SHA256；不建临时目录；`-Backup` 默认取 `backup.dir`，可指向第二目标目录 | `pwsh -File .\scripts\verify-backup.ps1 -Quick`；`pwsh -File .\scripts\verify-backup.ps1 -Backup K:\FDE-backup -Quick` |
 | `restore-project.ps1` | 从备份恢复到指定目录，默认拒绝覆盖非空目录；可恢复后跑静态自检 | `pwsh -File .\scripts\restore-project.ps1 -Target <目录> -RunSelftest` |
 | `render-cover.ps1` | 读 05 封面方案，离屏渲染 1080x1920 PNG | `pwsh -File .\scripts\render-cover.ps1 -Artifact .\tasks\<id>\05-fengmain.md` |

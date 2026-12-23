@@ -1,6 +1,6 @@
 # status.ps1 — FDE 运行状态总览（只读，不改任何东西）
 # 用法： pwsh -NoProfile -File .\scripts\status.ps1
-# 退出码：0 = 关键项全部正常；1 = 有异常（Gateway/Ollama 掉线、项目盘不健康、备份超过 8 小时）
+# 退出码：0 = 关键项全部正常（外置第二备份盘未接入/超时只记为提醒 warn，不拉低退出码）；1 = 关键项异常（Gateway/Ollama 掉线、Gateway 托管任务缺失、项目盘不健康、主备份超期）
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
@@ -58,20 +58,33 @@ if ($olOk) { Line 'Ollama' ("ready ({0} 个模型)" -f $models) }
 else { Line 'Ollama' 'DOWN  (ollama serve 未运行)'; $issues.Add('Ollama 未响应') }
 
 # 4. 计划任务
-foreach ($tn in 'FDE Backup', 'FDE Watchdog', 'FDE Ollama Serve') {
+foreach ($tn in 'OpenClaw Gateway', 'FDE Watchdog', 'FDE Backup', 'FDE Backup Verify', 'FDE Ollama Serve') {
     try {
         $task = Get-ScheduledTask -TaskName $tn -ErrorAction Stop
         $info = $task | Get-ScheduledTaskInfo -ErrorAction Stop
         $last = if ($info.LastRunTime -and $info.LastRunTime.Year -gt 2000) { $info.LastRunTime.ToString('MM-dd HH:mm') } else { '从未' }
         $next = if ($info.NextRunTime) { $info.NextRunTime.ToString('MM-dd HH:mm') } else { '-' }
-        $extra = ''
-        if ($tn -eq 'FDE Backup') {
-            if (-not $info.NextRunTime) { $extra = '  [警告] 无下次运行时间' ; $warn++ }
+        $resTxt = "$($info.LastTaskResult)"
+        switch ([int64]$info.LastTaskResult) {
+            0        { $resTxt = '0(成功)' }
+            267009   { $resTxt = '运行中' }
+            267011   { $resTxt = '尚未运行(新任务)' }
+            2147750687 { $resTxt = '0x8004131F(上次实例仍在跑,已忽略)' }
+            3        { if ($tn -eq 'FDE Backup') { $resTxt = '主备成功(第二目标未接入)' } }
+            2        { if ($tn -eq 'FDE Watchdog' -or $tn -eq 'FDE Backup') { $resTxt = '跳过(流水线忙或并发)' } }
+            3221225786 { $resTxt = '0xC000013A(上次被控制台关闭)' }
         }
-        Line '计划任务' ("{0}: {1}  last={2} (结果 {3})  next={4}{5}" -f $tn, $task.State, $last, $info.LastTaskResult, $next, $extra)
+        $extra = ''
+        if ($tn -eq 'FDE Backup' -and -not $info.NextRunTime) { $extra = '  [警告] 无下次运行时间' ; $warn++ }
+        Line '计划任务' ("{0}: {1}  last={2} ({3})  next={4}{5}" -f $tn, $task.State, $last, $resTxt, $next, $extra)
+        if ($tn -eq 'OpenClaw Gateway' -and $task.State -ne 'Running' -and -not $gwOk) {
+            $issues.Add('OpenClaw Gateway 任务未运行且 Gateway 不可达')
+        }
     } catch {
         Line '计划任务' ("{0}: 不存在" -f $tn)
-        $warn++
+        if ($tn -eq 'OpenClaw Gateway') {
+            $issues.Add('OpenClaw Gateway 计划任务缺失（运行 scripts\install-scheduled-tasks.ps1 恢复托管）')
+        } else { $warn++ }
     }
 }
 
@@ -80,7 +93,16 @@ $backupDir = [string]$cfg.backup.dir
 $backupLog = [string]$cfg.backup.log
 $maxAge = if ($cfg.backup.maxAgeHours) { [double]$cfg.backup.maxAgeHours } else { 8 }
 if (Test-Path -LiteralPath $backupDir) {
-    $files = @(Get-ChildItem -LiteralPath $backupDir -Recurse -File -Force -ErrorAction SilentlyContinue)
+    # 用与备份相同的过滤口径统计，避免把备份目录中遗留的已排除文件计入总数造成误导
+    $files = @(Get-ChildItem -LiteralPath $backupDir -Recurse -File -Force -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.FullName -notmatch '\\_scratch\\' -and
+            $_.FullName -notmatch '\\archive\\logs\\' -and
+            $_.FullName -notmatch '\\workspace-[^\\]+\\memory\\' -and
+            $_.Name -ne 'DREAMS.md' -and
+            $_.Extension -notin @('.log', '.tmp') -and
+            $_.Name -notlike '~*'
+        })
     $mb = [math]::Round((($files | Measure-Object Length -Sum).Sum / 1MB), 1)
     $lastLine = if (Test-Path -LiteralPath $backupLog) { Get-Content -LiteralPath $backupLog -Tail 1 -Encoding UTF8 } else { '' }
     $ageTxt = ''
@@ -97,6 +119,12 @@ if (Test-Path -LiteralPath $backupDir) {
     Line '备份' ("{0} 不存在" -f $backupDir)
     $issues.Add('备份目录不存在')
 }
+$vfLog = [string]$cfg.backup.verifyLog
+if ($vfLog -and (Test-Path -LiteralPath $vfLog)) {
+    $vTail = Get-Content -LiteralPath $vfLog -Tail 1 -Encoding UTF8
+    Line '备份校验' $vTail
+    if ($vTail -match 'FAILED') { $issues.Add('最近一次备份哈希校验失败') }
+}
 
 $secDir = [string]$cfg.backup.secondaryDir
 $secMaxAge = if ($cfg.backup.secondaryMaxAgeHours) { [double]$cfg.backup.secondaryMaxAgeHours } else { 24 }
@@ -104,8 +132,8 @@ if (-not $secDir) {
     Line '离盘备份' '未配置第二目标（可选：在 config\fde.local.json 设置 backup.secondaryDir）'
     $warn++
 } elseif (-not (Test-Path -LiteralPath $secDir)) {
-    Line '离盘备份' ("第二目标不可用：{0}（盘未接入？）" -f $secDir)
-    $issues.Add('第二备份目标不可用')
+    Line '离盘备份' ("提醒：第二目标暂未接入 {0}（外置盘未连接；主备份不受影响）" -f $secDir)
+    $warn++
 } else {
     $secLog = [string]$cfg.backup.secondaryLog
     $secTail = if ($secLog -and (Test-Path -LiteralPath $secLog)) { Get-Content -LiteralPath $secLog -Tail 1 -Encoding UTF8 } else { '' }
@@ -119,7 +147,7 @@ if (-not $secDir) {
     }
     $secCount = @(Get-ChildItem -LiteralPath $secDir -Recurse -File -Force -ErrorAction SilentlyContinue).Count
     Line '离盘备份' ("{0}  {1} 个文件  {2}" -f $secDir, $secCount, $secTxt)
-    if ($secStale) { $issues.Add("离盘备份超过 $secMaxAge 小时未更新") }
+    if ($secStale) { $warn++ }
 }
 
 # 6. 账本与看板

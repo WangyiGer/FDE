@@ -94,6 +94,61 @@ try {
     Remove-Item -LiteralPath $lockTestRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+Write-Host "== 4d. 跨进程互斥锁与计划任务配置 =="
+try {
+    . (Join-Path $root 'scripts\fde-env.ps1')
+    $mxName = 'Local\FDE.SelfTest.Mutex.' + [guid]::NewGuid().ToString('N')
+    $readyFile = Join-Path ([IO.Path]::GetTempPath()) ('fde-mxready-' + [guid]::NewGuid().ToString('N') + '.txt')
+    $holderCode = ". '$($root -replace "'", "''")\scripts\fde-env.ps1'; `$m = Enter-FdeMutex '$mxName'; if (`$m) { Set-Content -LiteralPath '$readyFile' -Value '1' -Encoding ASCII; Start-Sleep -Seconds 3; Exit-FdeMutex `$m }"
+    $holder = Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', $holderCode -WindowStyle Hidden -PassThru
+    $swMx = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (Test-Path -LiteralPath $readyFile) -and $swMx.Elapsed.TotalSeconds -lt 8) { Start-Sleep -Milliseconds 200 }
+    $blockedM = Enter-FdeMutex $mxName
+    $blockedOk = ($null -eq $blockedM)
+    if ($blockedM) { Exit-FdeMutex $blockedM }
+    Wait-Process -Id $holder.Id -Timeout 10 -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $readyFile -Force -ErrorAction SilentlyContinue
+    $afterM = Enter-FdeMutex $mxName
+    $afterOk = ($null -ne $afterM)
+    if ($afterM) { Exit-FdeMutex $afterM }
+    if ($blockedOk -and $afterOk) { Ok '跨进程互斥锁：持锁期间另一进程被正确拦截，释放后可正常获取' }
+    else { Bad "跨进程互斥锁异常（blockedOk=$blockedOk afterOk=$afterOk）" }
+} catch { Bad "互斥锁测试异常：$($_.Exception.Message)" }
+
+$cfgAll = Get-FdeConfig
+$expectedGwVbs = Join-Path $root 'scripts\launchers\gateway.vbs'
+if ($cfgAll.launchers.gatewayTask -eq 'OpenClaw Gateway' -and [int]$cfgAll.gateway.port -eq 18789 -and $cfgAll.launchers.gatewayVbs -eq $expectedGwVbs) {
+    Ok "网关配置集中化（gatewayTask=$($cfgAll.launchers.gatewayTask), port=$($cfgAll.gateway.port)）"
+} else { Bad 'fde.config.json launchers.gatewayTask / gateway.port 配置缺失' }
+
+foreach ($vbs in 'watchdog.vbs','backup.vbs','verify-backup.vbs','gateway.vbs') {
+    $vp = Join-Path $root ("scripts\launchers\" + $vbs)
+    if (-not (Test-Path -LiteralPath $vp)) { Bad "缺少启动器 $vbs"; continue }
+    $vt = [IO.File]::ReadAllText($vp)
+    $hasBadWait = ($vt -match ',\s*False\s*\)')
+    $hasBom = ([IO.File]::ReadAllBytes($vp)[0] -eq 0xEF)
+    if (-not $hasBadWait -and -not $hasBom) { Ok "启动器 $vbs 规范通过（非假完成/无 UTF-8 BOM）" } else { Bad "启动器 $vbs 使用了 False 不等待或含 BOM" }
+}
+$wdTaskNow = Get-FdeGatewayTask
+if ($wdTaskNow) {
+    Ok "OpenClaw Gateway 计划任务已托管（State=$($wdTaskNow.State)）"
+    $officialVbs = Join-Path $env:USERPROFILE '.openclaw\gateway.vbs'
+    $act0 = @($wdTaskNow.Actions)[0]
+    $okAction = $act0 -and (($act0.Execute -eq $officialVbs) -or ($act0.Execute -match '(?i)wscript(\.exe)?$' -and $act0.Arguments -like "*$officialVbs*"))
+    if ($okAction) { Ok 'OpenClaw Gateway Action 指向官方 gateway.vbs（无临时/直拉脚本漂移）' }
+    else { Bad "OpenClaw Gateway Action 偏离官方: $(if($act0){$act0.Execute + ' ' + $act0.Arguments}else{'empty'})（运行 install-scheduled-tasks.ps1 可自动纠正）" }
+} else { Write-Host '  [warn] OpenClaw Gateway 计划任务当前缺失，建议运行 scripts\install-scheduled-tasks.ps1' }
+
+$fdeWd = Get-ScheduledTask -TaskName 'FDE Watchdog' -ErrorAction SilentlyContinue
+if ($fdeWd) {
+    $trig0 = @($fdeWd.Triggers)[0]
+    $intervalOk = ($trig0 -and $trig0.Repetition.Interval -eq 'PT5M')
+    $miOk = ($fdeWd.Settings.MultipleInstances -eq 'IgnoreNew')
+    $limitOk = ($fdeWd.Settings.ExecutionTimeLimit -eq 'PT10M')
+    if ($intervalOk -and $miOk -and $limitOk) { Ok 'FDE Watchdog 5 分钟巡检 + IgnoreNew + 10min 超时上限配置正确' }
+    else { Bad "FDE Watchdog 配置偏离预期（interval=$($trig0.Repetition.Interval), MI=$($fdeWd.Settings.MultipleInstances), limit=$($fdeWd.Settings.ExecutionTimeLimit)）" }
+} else { Write-Host '  [warn] FDE Watchdog 计划任务缺失，建议运行 scripts\install-scheduled-tasks.ps1' }
+
 Write-Host "== 5. 看板产物 =="
 $idx = Join-Path $root 'dashboard\index.html'
 if (Test-Path $idx) {

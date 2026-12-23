@@ -10,7 +10,7 @@
 #   2. config\fde.local.json        本机覆盖（config/ 不入库，可写账号/路径等私有内容）
 #   3. 环境变量 FDE_CONFIG 指向的文件（整份替换默认值，用于测试/临时切换）
 #
-# 字符串里的 %LOCALAPPDATA% / %USERPROFILE% 等占位符会自动展开。
+# 字符串里的 %LOCALAPPDATA% / %USERPROFILE% 等环境变量占位符，以及 %FDE_ROOT%（仓库根目录）会自动展开。
 
 $script:FdeRoot = Split-Path $PSScriptRoot -Parent
 $script:FdeConfigCache = $null
@@ -29,7 +29,7 @@ function Merge-FdeObject([object]$Base, [object]$Override) {
 }
 
 function Expand-FdeValue([object]$Node) {
-    if ($Node -is [string]) { return [Environment]::ExpandEnvironmentVariables($Node) }
+    if ($Node -is [string]) { return [Environment]::ExpandEnvironmentVariables($Node).Replace('%FDE_ROOT%', $script:FdeRoot) }
     if ($Node -is [pscustomobject]) {
         foreach ($p in $Node.PSObject.Properties) { $p.Value = Expand-FdeValue $p.Value }
     }
@@ -105,4 +105,114 @@ function Stop-FdeStaleGatewayWrappers {
             }
     } catch { }
     return $stopped
+}
+
+function Get-FdeGatewayPort {
+    $cfg = Get-FdeConfig
+    if ($cfg.gateway -and $cfg.gateway.port) { return [int]$cfg.gateway.port }
+    try { return [int]([Uri][string]$cfg.urls.gatewayHealth).Port } catch { return 18789 }
+}
+
+function Get-FdeGatewayTaskName {
+    $cfg = Get-FdeConfig
+    if ($cfg.launchers -and $cfg.launchers.gatewayTask) { return [string]$cfg.launchers.gatewayTask }
+    return 'OpenClaw Gateway'
+}
+
+function Get-FdeGatewayTask {
+    $name = Get-FdeGatewayTaskName
+    try { return (Get-ScheduledTask -TaskName $name -ErrorAction Stop) } catch { return $null }
+}
+
+function Get-FdeGatewayProcesses {
+    # 匹配 OpenClaw gateway node 进程（含 --task-supervisor 外层与派生内层）
+    $port = Get-FdeGatewayPort
+    $pat = 'gateway\b.*--port[= ]\s*"?' + [regex]::Escape("$port") + '(\s|"|$)'
+    try {
+        return @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction Stop |
+            Where-Object { $_.CommandLine -and ($_.CommandLine -match $pat) })
+    } catch { return @() }
+}
+
+function Stop-FdeGatewayProcesses {
+    # 结束 OpenClaw Gateway 计划任务树 + 残留的 gateway node/cmd 进程。
+    # 注意：全程只用 TerminateProcess（Stop-Process -Force / taskkill /F）或 schtasks /end（走 Job Object），
+    # 绝不使用不带 /F 的 taskkill /T（它会向控制台发关闭/Ctrl+C 信号，导致 cmd 卡在“终止批处理操作吗(Y/N)?”）。
+    $stopped = @()
+    $task = Get-FdeGatewayTask
+    if ($task) {
+        try { & schtasks.exe /end /tn (Get-FdeGatewayTaskName) 2>&1 | Out-Null } catch { }
+        Start-Sleep -Seconds 2
+    }
+    $pids = @(Get-FdeGatewayProcesses | ForEach-Object { [int]$_.ProcessId })
+    foreach ($pidItem in $pids) {
+        try {
+            & taskkill.exe /PID $pidItem /T /F 2>&1 | Out-Null
+            $stopped += $pidItem
+        } catch { }
+    }
+    $stoppedCmds = @(Stop-FdeStaleGatewayWrappers)
+    Start-Sleep -Seconds 1
+    return @(@($stopped + $stoppedCmds) | Select-Object -Unique)
+}
+
+function Start-FdeGatewayManaged([switch]$ForceRestart) {
+    # 统一拉起入口：优先通过 OpenClaw Gateway 计划任务（由 Task Scheduler 持有 --task-supervisor 进程树，
+    # IgnoreNew 防止重复实例，官方 gateway.vbs 用 True 等待保持任务真实生命周期）。任务不存在时才退回 VBS 兜底。
+    $taskName = Get-FdeGatewayTaskName
+    $task = Get-FdeGatewayTask
+    if ($task) {
+        if ($task.State -eq 'Running' -and -not $ForceRestart) {
+            return 'task-already-running'
+        }
+        if ($task.State -eq 'Running') {
+            # 防止 IgnoreNew 静默吞掉 Start-ScheduledTask：先结束残留任务实例并等 State 离开 Running（最多 15s）
+            try { & schtasks.exe /end /tn $taskName 2>&1 | Out-Null } catch { }
+            $swS = [Diagnostics.Stopwatch]::StartNew()
+            while ($swS.Elapsed.TotalSeconds -lt 15) {
+                Start-Sleep -Milliseconds 500
+                $tNow = Get-FdeGatewayTask
+                if (-not $tNow -or $tNow.State -ne 'Running') { break }
+            }
+        }
+        if (-not (Get-FdeGatewayProcesses)) {
+            Stop-FdeStaleGatewayWrappers | Out-Null
+            Clear-FdeGatewayLockArtifacts | Out-Null
+        }
+        try {
+            Start-ScheduledTask -TaskName $taskName -ErrorAction Stop
+            return 'task-started'
+        } catch {
+            try { & schtasks.exe /run /tn $taskName 2>&1 | Out-Null } catch { }
+            return 'task-run-fallback'
+        }
+    }
+    if (-not (Get-FdeGatewayProcesses)) {
+        Stop-FdeStaleGatewayWrappers | Out-Null
+        Clear-FdeGatewayLockArtifacts | Out-Null
+    }
+    $cfg = Get-FdeConfig
+    $gatewayVbs = [string]$cfg.launchers.gatewayVbs
+    if ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
+        Start-Process -FilePath 'wscript.exe' -ArgumentList '//B', "`"$gatewayVbs`"" -WindowStyle Hidden
+        return 'vbs-started'
+    }
+    return 'no-launcher'
+}
+
+function Enter-FdeMutex([string]$Name) {
+    # 非阻塞跨进程互斥锁：拿不到立即返回 $null（不重入等待，避免看门狗/备份重叠互杀）。
+    $m = [System.Threading.Mutex]::new($false, $Name)
+    $owned = $false
+    try { $owned = $m.WaitOne(0, $false) }
+    catch [System.Threading.AbandonedMutexException] { $owned = $true }
+    if ($owned) { return $m }
+    $m.Dispose()
+    return $null
+}
+
+function Exit-FdeMutex($Mutex) {
+    if ($null -eq $Mutex) { return }
+    try { $Mutex.ReleaseMutex() } catch { }
+    try { $Mutex.Dispose() } catch { }
 }

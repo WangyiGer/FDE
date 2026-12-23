@@ -1,5 +1,51 @@
 # 变更记录
 
+## 0.6.8 — 2026-12-23 23:35（修复 Gateway 15 分钟反复掉线与 VBS 假完成互杀：官方托管 + 看门狗防并发/假 Running 自愈 + 自动备份校验）
+
+### 根因定位（基于现场日志、进程状态与源码核对的完整闭环）
+
+三天以来 `watchdog.log` 显示 Gateway 每 15 分钟被重启一次、时常 180s `still unhealthy`，以及开机后 `watchdog.ps1` 进程“凭空消失”，并非单一原因，而是四个机制错位叠加：
+
+1. **`OpenClaw Gateway` 计划任务缺失，导致 `--task-supervisor` 在非托管环境下运行**：`gateway.cmd` 携带 `--task-supervisor`、`OPENCLAW_SERVICE_MARKER=openclaw`、`OPENCLAW_WINDOWS_TASK_NAME=OpenClaw Gateway`，其设计前提是“由 Task Scheduler 直接持有并等待 supervisor 进程，父进程退出即关闭 Job Object 回收整棵子树”（见 OpenClaw `task-supervisor` 源码注释）。但当时系统里根本没有这个计划任务（曾报 Access denied），改由启动文件夹 `FDE Gateway.vbs` 和 `fde-gateway.vbs` 以三层不等待嵌套拉起，导致：
+   - OpenClaw 自身判断服务状态失真（`openclaw gateway status` 显示 `Scheduled Task (missing)`、`Runtime: stopped`，但 18789 上有游离进程）；
+   - 多重派生（supervisor → service-child-relay → cmd → node）使冷启动在 80–128 秒之间大幅波动，超出原看门狗 150s 启动判定 / 180s 恢复预算；
+   - 多个游离实例并存时，新实例绑定端口前的 `cleanStaleGatewayProcessesSync` 会对旧实例执行 `taskkill /T`，配合不带 `/F` 的终止方式使批处理收到 `Ctrl+C`/`CTRL_CLOSE` 后卡在 `终止批处理操作吗(Y/N)?`，形成 `watchdog.log` 里每轮都要清理的僵尸 `gateway.cmd` 包装壳（node 早没了、锁已释放，只剩 cmd 卡在提示符）。
+2. **VBS 使用 `sh.Run(..., 0, False)` 造成“假完成”，计划任务 `IgnoreNew` 完全失效**：`wscript.exe` 调用后立即返回 0，任务立刻回到 `Ready`、显示 `LastTaskResult=0`。实测 `watchdog.log` 22:19–22:22：开机补跑（`StartWhenAvailable`）的看门狗 A 还在 180s 等待循环里（22:19:48 `gateway process is starting, wait instead of restart`），22:22:45 定时触发的看门狗 B 因任务显示 Ready 被放行，22:22:54 直接把 A 刚拉起的进程杀掉（`stopped stale gateway wrapper cmd`），同时 A 超时退出 `1`——解释了为什么看门狗中途消失、为什么刚恢复的 Gateway 几分钟后又消失。
+3. **双 Ollama 自启抢 11434**：启动文件夹 `Ollama.lnk`（`ollama app.exe`）与计划任务 `FDE Ollama Serve`（直接 `ollama.exe serve`）在登录时同时拉起 Ollama，失败一方被控制台关闭终止，`LastTaskResult=3221225786`（`0xC000013A`）。
+4. **备份缺乏自动完整性校验**：主镜像每 6h 正常，但全量 SHA256 校验上次运行停在 12-17；同时外部 VBS/任务定义不在 git 内，容易漂移后无人察觉。
+5. **官方托管下偶发的“无声全灭 + cmd 卡 Y/N”机理与假 `Running` 恢复盲区**：实测在官方 `gateway.vbs` 托管、看门狗未干预的窗口（22:51:59–22:53:10）仍观测到一次两个 node 同时消失、`wscript`/`cmd.exe` 存活且 `cmd` 停在 `终止批处理操作吗(Y/N)?` 的事件（无 WER 崩溃报告，机器内存仅剩约 2GB 空闲）。源码核对（`task-supervisor` + `service-child-windows-job-anchor`）确认了该现象的完整物理链条：外层 `--task-supervisor` 所属控制台收到 Ctrl 类事件 → `cmd.exe` 中断批处理、终止当前 node 子进程并停在 `Y/N` 无限期等输入 → 外层 node 消失导致 job-anchor 的 IPC 断开（`parent-lost`）→ anchor 调 `TerminateJobObject` **原生硬杀 Job 内的内层 gateway**（不触发任何 JS exit/signal 日志）→ 锚点干净退出，留下 `wscript`+`cmd` 外壳与永远的假 `Running`。而 OpenClaw 自带的计划任务重启脚本（`relaunchGatewayScheduledTask`）只要查到任务 `State -eq 'Running'` 就直接跳过 `schtasks /Run`（自删退出），对这种假 `Running` 完全无恢复能力。因此必须靠外部看门狗以 **HTTP `/health` 实测**而非任务状态作为判据，并缩短发现周期。
+
+### 变更
+
+- **恢复 OpenClaw 官方计划任务托管**：执行官方 `openclaw gateway install --force` 安装 `OpenClaw Gateway` 任务（`LogonTrigger` 登录自启、`IgnoreNew`、失败每 1 分钟重试共 3 次；Action 指向官方 `~\.openclaw\gateway.vbs`，官方实现正是 `WScript.Quit sh.Run(..., 0, True)`）。归档移除启动文件夹中重复的 `FDE Gateway.vbs`，消除双自启。现在 `openclaw gateway status` 显示 `Service: Scheduled Task (registered)`、`Runtime: running (...)`、`Connectivity probe: ok`。
+- **启动器 VBS 收编进仓库（`scripts/launchers/`）并修复假完成**：
+  - `watchdog.vbs` / `backup.vbs` / `verify-backup.vbs`：统一 `Run(..., 0, True)` 隐藏窗口并等待完成，`WScript.Quit rc` 透传真实退出码；项目根路径按 VBS 所在目录自动反推（不写死盘符路径）；强制 ASCII 无 BOM 编码避免 Windows Script Host 解析错误。`wscript.exe` 等待期间任务状态保持 `Running`，`MultipleInstancesPolicy=IgnoreNew` 和 `LastTaskResult` 真正生效。
+  - `gateway.vbs`：统一走 `schtasks /run /tn "OpenClaw Gateway"`（`True` 等待并透传退出码，`IgnoreNew` 保证幂等），移除原先 `schtasks` 失败时以 `False` 直拉官方 `gateway.vbs` 的后备分支（避免绕过 `IgnoreNew` 造成重复实例抢锁）。
+  - `scripts\install-scheduled-tasks.ps1`（新增，支持 `-DryRun`）：幂等注册/修复全部 5 个计划任务（`OpenClaw Gateway`、`FDE Watchdog`、`FDE Backup`、`FDE Backup Verify`、`FDE Ollama Serve`），同步旧 `D:\develop\fde-*.vbs` 为安全版本，清理重复登录启动项；执行前自动把原 VBS 与任务 XML 备份到 `archive\runtime-backup-<时间戳>/`。**新增两项防漂移硬约束**：① `OpenClaw Gateway` 的 Action 若不是官方 `~\.openclaw\gateway.vbs` 会自动纠正回官方，并确保 `IgnoreNew` / `ExecutionTimeLimit=PT0S` / 失败重试 3×1min（防止临时诊断脚本或外部改动残留导致脱管）；② `FDE Watchdog` 巡检间隔从 **15 分钟缩短到 5 分钟**（把任何残余外部偶发死亡或假 `Running` 的最坏自愈时间从 15 分钟压到 ≤5 分钟），同时所有有界周期任务设置**有限 `ExecutionTimeLimit`**（看门狗 10min、备份 2h、全量校验 30min）与 `RestartCount` 瞬时重试，避免某次卡死实例被 `IgnoreNew` 永久挡住后续触发。所有周期任务 XML 确认 `<Interval>` 且无限期重复。
+- **`watchdog.ps1` 重构加固**（保留 `-DryRun` 公开参数）：
+  - 新增跨进程非阻塞互斥锁 `Local\FDE.Watchdog.Mutex`（`Enter-FdeMutex`/`Exit-FdeMutex` 在 `fde-env.ps1` 中实现，`try/finally` 释放）：拿不到锁说明另一个看门狗正在工作，记 `skip: another watchdog instance is running` 后立即退出 0，绝不碰任何进程。
+  - 健康探测改为“双探测”（首次失败隔 4s 再探），防止瞬时响应慢误杀；冷启动保护窗口提高到 240s（窗口内只等待不杀），重启后健康轮询预算提高到 240s。
+  - 重启清理统一走 `Stop-FdeGatewayProcesses`：先 `schtasks /end`（Task Scheduler 经 Job Object 终止进程树），再对残留 gateway node 用 `taskkill /PID ... /T /F`（**始终带 `/F`**，不向控制台发 Ctrl+C），再清 `gateway.cmd` 包装与残留 `gateway.*.lock*`，最后通过 `Start-FdeGatewayManaged` 启动计划任务。
+- **`fde-env.ps1` 公共函数与配置集中化扩充**：新增 `Get-FdeGatewayPort`、`Get-FdeGatewayTaskName`、`Get-FdeGatewayTask`、`Get-FdeGatewayProcesses`、`Stop-FdeGatewayProcesses`、`Start-FdeGatewayManaged`、`Enter-FdeMutex`、`Exit-FdeMutex`；`fde.config.json` 新增 `launchers.gatewayTask`（`OpenClaw Gateway`）、`launchers.openclawEntry` 与 `gateway.port`（18789），`launchers.gatewayVbs` 使用 `%FDE_ROOT%\scripts\launchers\gateway.vbs`（`Get-FdeConfig` 新增 `%FDE_ROOT%` 占位展开为当前仓库根目录，换盘迁移后配置无需改路径），`selftest.ps1` 同步断言 `gatewayVbs` 解析结果等于当前仓库内启动器路径。
+- **`open-workbench.ps1` / `start-team.ps1` 统一走 `Start-FdeGatewayManaged`**：计划任务已在 `Running` 时只等待不重复拉起（`-ForceRestart` 时先 `schtasks /end` 并等待任务状态离开 `Running` 再启动，防止 `IgnoreNew` 吞掉重启指令），冷启动等待窗口放宽到 240s。`watchdog.ps1` 拉起后 60s 若仍无 gateway node 进程会自动补发一次启动。
+- **Ollama 登录启动去冲突**：新增 `scripts\start-ollama-serve.ps1` 作为 `FDE Ollama Serve` 任务的 Action（替代直接 `ollama.exe serve`）——先探测 `11434/api/tags`，已就绪立即退出 0（不与 `Ollama.lnk` 抢端口），未就绪且无 `ollama` 进程才带 `Set-FdeOllamaEnv`（Flash Attention + q8_0 KV cache）拉起并等待最长 60s。脚本不常驻，任务结果真实反映 Ollama 可用性（实测 `lastResult=0`，替换掉旧的 `3221225786`）。
+- **备份防并发 + 自动校验**：
+  - `backup-project.ps1` 新增 `Local\FDE.Backup.Mutex` 跨进程互斥（冲突时记日志并以退出码 2 跳过）；主镜像成功后默认自动调用 `verify-backup.ps1 -Quick -Sample 200`（清单全量 diff + 200 文件 SHA256），失败即返回退出码 1，可用 `-SkipVerify` 关闭。
+  - 新增每日 `04:40` 计划任务 `FDE Backup Verify`，执行全量 `verify-backup.ps1`（全量 SHA256），消除“备份了但几周没校验”的盲区。
+- **`status.ps1` 与自检**：
+  - `status.ps1` 纳入监控 `OpenClaw Gateway`（缺失记为异常）与 `FDE Backup Verify`，`LastTaskResult` 显示友好说明（如 `运行中` / `尚未运行(新任务)` / `0(成功)` / `主备成功(第二目标未接入)`），并展示最近一条备份校验日志；外置离盘备份盘（K 盘）未接入或超期改为记“提醒”（计入 `warn` 而不再把整体判为异常退出 1，主备份异常才 exit 1）。
+  - `selftest.ps1` 新增 4d 单测：跨进程互斥锁实际拦截验证、网关任务/端口配置断言、4 个仓库内 VBS 启动器统一禁止 `False`（含 `gateway.vbs`）与无 UTF-8 BOM 检查、`OpenClaw Gateway` Action 必须指向官方 `gateway.vbs`、`FDE Watchdog` 必须为 5min 巡检 + `IgnoreNew` + 10min 执行上限；`SkipRuntime` 自检项数 12 → 21（无本机计划任务的 CI 环境对任务项仅记 warn 不判失败）。
+
+### 验证
+
+- 计划任务行为实测：`FDE Watchdog` 启动后 0.7s 状态为 `Running`、1.7s 后 `Ready` 且 `lastResult=0`（wscript 确实在等脚本跑完）；`FDE Backup Verify` 运行中再次 `schtasks /run` 返回系统提示 `scheduled task "FDE Backup Verify" is currently running`（`IgnoreNew` 生效），完成后 `lastResult=0`，日志 `ok: mode=full, source=1641, backup=1641, checked=1641, missingInBackup=0, extraInBackup=0, diff=0`。
+- 崩溃注入 + 双看门狗并发测试：杀掉 Gateway 并植入 `gateway.simcrash.lock.reclaim`/`.lock.sqlite` 假锁后，同时启动两个 `watchdog.ps1`——P1 抢到锁，自动清理 6 项锁残留并经计划任务 `task-started (OpenClaw Gateway)` 拉起，`recovered (42s)`，exit 0；P2 输出 `skip: another watchdog instance is running` 后立即 exit 0；恢复后 `/health` 为 `{"ok":true,"status":"live"}`，任务状态 `Running`，仅 1 个正常任务包装 cmd 壳（无 Y/N 僵尸壳）。
+- 备份互斥测试：父进程持有 `Local\FDE.Backup.Mutex` 时子进程 `backup-project.ps1` 立即 exit 2（`another backup instance is running`），释放后正常；带自动校验的主备份实测 7.6s 完成（镜像 1.5s + 抽样校验），日志写入 `verify-ok`。
+- 标准回归全绿：`selftest.ps1 -SkipRuntime` 21/21；`test-gates.ps1` 12/12；`verify-acceptance.ps1` 33/33；`status.ps1` exit 0（`关键项全部正常`，仅外置盘未接入提醒）；`open-workbench.ps1 -NoOpen` exit 0。
+- 新看门狗对在线 Gateway 零干扰实测：`FDE Watchdog` 在 `23:01:20`、`23:16:20` 两次定时触发均约 3 秒完成、`lastResult=0`、不写重启日志、不触碰进程（高分辨率采样显示 `/health` 全程 1–4ms，Gateway PID 不变），彻底告别旧版每 15 分钟杀一次的循环；`install-scheduled-tasks.ps1` 对人为改歪到诊断脚本的 `OpenClaw Gateway` Action 实测能自动恢复官方 `C:\Users\WYG\.openclaw\gateway.vbs`，随后切换官方进程树启动耗时 51.3s 健康上线。
+- 切换回官方进程树后最终回归：`selftest.ps1 -SkipRuntime` **21/21**、完整 `selftest.ps1` **23/23**（含 `Gateway live` 与 `Ollama 可用（8 个模型）`）、`test-gates.ps1` **12/12**、`verify-acceptance.ps1` **33/33**、`status.ps1` exit 0、`build-dashboard.ps1` 产出 `gatewayLive=true, gatewayTaskState="Running", verifyOk=true`，全套测试前后 Gateway 监听 PID 不变。5 分钟 `FDE Watchdog` 首次真实定时触发（`23:32:23`）`LastResult=0`、零干预。
+- 官方树故障注入自愈实测：仅 `taskkill /F` 杀掉 node 进程制造掉线并遗留 4 个锁文件，运行正式 `watchdog.ps1` 自动清锁 → `task-started (OpenClaw Gateway)` → `recovered (43s)`、exit 0；恢复后 `gateway.cmd` 包装壳恰好 1 个、node 树 3 个且无诊断 `--require` 注入。另在 `Start-FdeGatewayManaged` 补了“`IgnoreNew` 下等待旧任务实例离开 `Running` 状态再 `Start-ScheduledTask`（上限 15s）”守卫，以及看门狗拉起后 60s 仍无进程时的自动补拉，消除调度器竞态空转。
+
 ## 0.6.7 — 2026-12-20 01:45（修复 Gateway 锁守卫卡死 + 守护自动清锁 + 模型显式注册 + 看板离盘备份）
 
 ### 变更

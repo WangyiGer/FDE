@@ -1,11 +1,11 @@
 # 一键打开 FDE 工作台：确保 Ollama / Gateway 在线，然后打开线上看板。
-# 用法：pwsh -File .\scripts\open-workbench.ps1 [-NoOpen] [-WaitSeconds 150]
-# 说明：Gateway 冷启动（--task-supervisor 派生监听进程）要 1-2 分钟；等待期间若进程已在只等待，
+# 用法：pwsh -File .\scripts\open-workbench.ps1 [-NoOpen] [-WaitSeconds 240]
+# 说明：Gateway 冷启动（--task-supervisor 派生监听进程）实测约 15-130 秒；等待期间若计划任务或进程已在跑只等待，
 #       不重复拉起第二个实例，避免两个 gateway 抢 18789。退出码 0=两者都在线，1=有未就绪项。
 #       路径与服务地址统一来自 scripts\fde.config.json（本机可用 config\fde.local.json 覆盖）。
 param(
     [switch]$NoOpen,
-    [int]$WaitSeconds = 150
+    [int]$WaitSeconds = 240
 )
 
 $ErrorActionPreference = 'Continue'
@@ -48,19 +48,12 @@ if (-not (Test-Url $ollamaUrl 3)) {
 
 # 2. Gateway
 if (-not (Test-Url $healthUrl 3)) {
-    if (-not (Test-GatewayProcess)) {
-        # 进程已经不在但端口没监听：清掉上次强杀留下的锁/包装进程再拉起，避免等锁超时
-        $stoppedCmds = Stop-FdeStaleGatewayWrappers
-        if ($stoppedCmds.Count -gt 0) { Write-Host ("Stopped stale gateway wrapper cmd: {0}" -f ($stoppedCmds -join ', ')) }
-        $clearedLocks = Clear-FdeGatewayLockArtifacts
-        if ($clearedLocks.Count -gt 0) { Write-Host ("Cleared stale gateway lock artifacts: {0}" -f ($clearedLocks -join ', ')) }
-        if ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
-            Start-Process -FilePath 'wscript.exe' -ArgumentList '//B', "`"$gatewayVbs`"" -WindowStyle Hidden
-        }
-    }
-    for ($i = 0; $i -lt $WaitSeconds; $i++) {
-        Start-Sleep -Seconds 1
-        if (Test-Url $healthUrl 2) { break }
+    $mode = Start-FdeGatewayManaged
+    Write-Host ("Gateway 拉起方式: {0}" -f $mode)
+    $deadline = (Get-Date).AddSeconds($WaitSeconds)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 2
+        if (Test-Url $healthUrl 3) { break }
     }
 }
 

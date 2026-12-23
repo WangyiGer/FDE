@@ -1,115 +1,152 @@
-# watchdog.ps1 — 运行时守护（Gateway / Ollama）
+# watchdog.ps1 — 守护 Ollama 与 OpenClaw Gateway（由 FDE Watchdog 计划任务每 5 分钟调用）
 # 用法： pwsh -NoProfile -File .\scripts\watchdog.ps1 [-DryRun]
-# 逻辑：健康就静默；不健康且没有流水线在跑，才重启；重启结果写 data\watchdog.log
-# 退出码：0 健康或已处理；1 仍不健康；2 因流水线在跑跳过重启
+# 退出码：0 健康或已成功拉起 / 另一个看门狗正在运行（或 DryRun）；1 重启后仍未恢复；2 流水线运行中跳过
+# 稳定性设计（0.6.8）：
+#   1) 进程级互斥锁 Local\FDE.Watchdog.Mutex：任何情况下同一时刻最多一个看门狗在执行重启动作。
+#   2) 双探测健康检查：第一次 /health 失败时隔 4 秒再探一次，避免瞬时 GC/模型繁忙导致误杀活进程。
+#   3) 优先交由 OpenClaw Gateway 计划任务托管（Task Scheduler 持有 --task-supervisor 进程树，IgnoreNew 原生防并发）。
+#   4) 清理进程树只用 TerminateProcess / schtasks /end，不发 Ctrl+C，杜绝 cmd 卡在“终止批处理操作吗(Y/N)?”成为孤儿壳。
+#   5) 冷启动保护窗口 240s（实测慢启动可达 130s 以上），健康轮询预算 240s。
+#   6) 巡检间隔由 15 分钟缩短到 5 分钟（健康时 1~3s 静默退出、零日志），任一偶发死亡或任务假 Running 最多 5 分钟内被发现并自愈；
+#      看门狗任务自身 ExecutionTimeLimit=10min，即使脚本意外卡死也不会永久占住任务槽阻塞后续触发。
 
 param([switch]$DryRun)
 
-$root = Split-Path $PSScriptRoot -Parent
-$log = Join-Path $root 'data\watchdog.log'
+$ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'fde-env.ps1')
 $cfg = Get-FdeConfig
-$healthUrl = [string]$cfg.urls.gatewayHealth
-$ollamaUrl = [string]$cfg.urls.ollamaTags
+$root = Split-Path $PSScriptRoot -Parent
 $ollamaExe = [string]$cfg.tools.ollama
-$gatewayVbs = [string]$cfg.launchers.gatewayVbs
-$gatewayCmd = [string]$cfg.launchers.gatewayCmd
+$gatewayTaskName = Get-FdeGatewayTaskName
 
 function Write-Log([string]$m) {
-    $line = "{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m
-    if (-not (Test-Path (Split-Path $log -Parent))) { New-Item -ItemType Directory (Split-Path $log -Parent) -Force | Out-Null }
-    Add-Content -LiteralPath $log -Value $line -Encoding UTF8
-    Write-Host $line
+    $logDir = Join-Path $root 'data'
+    if (-not (Test-Path $logDir)) { New-Item -ItemType Directory $logDir -Force | Out-Null }
+    Add-Content -LiteralPath (Join-Path $logDir 'watchdog.log') -Value ("{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m) -Encoding UTF8
+    Write-Host $m
+}
+
+function Test-GwOnce {
+    try {
+        $r = Invoke-RestMethod ([string]$cfg.urls.gatewayHealth) -TimeoutSec 12 -ErrorAction Stop
+        return [bool]$r.ok
+    } catch { return $false }
 }
 
 function Test-Gw {
-    try { return [bool](Invoke-RestMethod $healthUrl -TimeoutSec 12).ok } catch { return $false }
+    if (Test-GwOnce) { return $true }
+    Start-Sleep -Seconds 4
+    return (Test-GwOnce)
 }
-function Test-Ollama {
-    try { [void](Invoke-RestMethod $ollamaUrl -TimeoutSec 12); return $true } catch { return $false }
+
+function Test-Ol {
+    try {
+        $null = Invoke-RestMethod ([string]$cfg.urls.ollamaTags) -TimeoutSec 8 -ErrorAction Stop
+        return $true
+    } catch { return $false }
 }
+
 function Test-PipelineBusy {
     $procs = Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue
-    return [bool]($procs | Where-Object { $_.CommandLine -and $_.CommandLine -match 'run-task\.ps1' })
-}
-function Get-GwProcs {
-    try {
-        return @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-            Where-Object { $_.CommandLine -and $_.CommandLine -match 'gateway\s+--port\s+18789' })
-    } catch { return @() }
+    return [bool]($procs | Where-Object { $_.CommandLine -and $_.CommandLine -match 'run-task\.ps1' -and $_.CommandLine -notmatch 'run-task-stress' })
 }
 
-$gw = Test-Gw
-$ol = Test-Ollama
-if ($gw -and $ol) { exit 0 }   # 健康时不写日志，避免每 15 分钟刷一条
+if ($DryRun) {
+    $dryGw = Test-GwOnce
+    $dryOl = Test-Ol
+    $t = Get-FdeGatewayTask
+    $gwProcs = @(Get-FdeGatewayProcesses)
+    Write-Host ("DryRun: gateway={0} (node procs={1}), ollama={2}, pipelineBusy={3}, task={4}({5})" -f $dryGw, $gwProcs.Count, $dryOl, (Test-PipelineBusy), $(if ($t) { $t.TaskName } else { 'MISSING' }), $(if ($t) { $t.State } else { '-' }))
+    if ($dryGw -and $dryOl) { Write-Host 'DryRun: healthy, nothing to do' }
+    elseif (Test-PipelineBusy) { Write-Host 'DryRun: pipeline busy, would skip' }
+    else { Write-Host ("DryRun: would heal via task '{0}' if unhealthy (no process touched)" -f $gatewayTaskName) }
+    exit 0
+}
 
-if (Test-PipelineBusy) { Write-Log ("skip restart: pipeline busy (gateway={0} ollama={1})" -f $gw, $ol); exit 2 }
+$mutex = Enter-FdeMutex 'Local\FDE.Watchdog.Mutex'
+if ($null -eq $mutex) {
+    Write-Log 'skip: another watchdog instance is running'
+    exit 0
+}
 
-if (-not $ol) {
-    if ($DryRun) { Write-Log 'dry-run: would start ollama serve' }
-    elseif (-not $ollamaExe -or -not (Test-Path -LiteralPath $ollamaExe)) { Write-Log "cannot start ollama serve: exe not found ($ollamaExe)" }
-    else {
-        Set-FdeOllamaEnv
-        Start-Process $ollamaExe -ArgumentList 'serve' -WindowStyle Hidden -ErrorAction SilentlyContinue
-        Write-Log 'started ollama serve'
+try {
+    $gwOk = Test-Gw
+    $olOk = Test-Ol
+    if ($gwOk -and $olOk) { exit 0 }
+
+    if (Test-PipelineBusy) {
+        Write-Log 'skip restart: pipeline busy'
+        exit 2
     }
-}
 
-if (-not $gw) {
-    if ($DryRun) { Write-Log 'dry-run: would restart OpenClaw Gateway' }
-    else {
-        # 计划任务 'OpenClaw Gateway' 可能因权限不在（当前用户无法注册），此时退回 VBS 隐藏启动。
-        $taskName = 'OpenClaw Gateway'
-        $hasTask = $false
-        try { $hasTask = [bool](Get-ScheduledTask -TaskName $taskName -ErrorAction Stop) } catch { $hasTask = $false }
-
-        if ($hasTask) {
-            & schtasks /end /tn $taskName *> $null
-            Start-Sleep -Seconds 3
-            if (@(Get-GwProcs).Count -eq 0) {
-                $cleared = Clear-FdeGatewayLockArtifacts
-                if ($cleared.Count -gt 0) { Write-Log ("cleared stale gateway lock artifacts: {0}" -f ($cleared -join ', ')) }
-            }
-            & schtasks /run /tn $taskName *> $null
-            Write-Log 'restart issued: OpenClaw Gateway (task)'
-        } else {
-            $gwProcs = Get-GwProcs
-            $starting = $false
-            foreach ($p in $gwProcs) {
-                if ($p.CreationDate -and ((Get-Date) - $p.CreationDate).TotalSeconds -lt 150) { $starting = $true }
-            }
-            if ($starting) {
-                # 冷启动要 1-2 分钟：进程是新的就别杀，交给下面轮询等它监听
-                Write-Log 'gateway process is starting, wait instead of restart'
+    # Ollama 恢复
+    if (-not $olOk) {
+        Set-FdeOllamaEnv
+        if ($ollamaExe -and (Test-Path -LiteralPath $ollamaExe)) {
+            $running = @(Get-Process -Name 'ollama' -ErrorAction SilentlyContinue)
+            if (-not $running) {
+                Start-Process -FilePath $ollamaExe -ArgumentList 'serve' -WindowStyle Hidden
+                Write-Log 'started ollama serve'
             } else {
-                # 先清掉僵死的 gateway 进程与残留 cmd 包装，避免两个实例互相抢 18789
-                $gwProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
-                $stoppedCmds = Stop-FdeStaleGatewayWrappers
-                if ($stoppedCmds.Count -gt 0) { Write-Log ("stopped stale gateway wrapper cmd: {0}" -f ($stoppedCmds -join ', ')) }
-                Start-Sleep -Seconds 2
-                # 强杀进程会在 tmp\openclaw 留下 .reclaim 守卫目录，不清理则后续 gateway 永远等锁超时
-                $cleared = Clear-FdeGatewayLockArtifacts
-                if ($cleared.Count -gt 0) { Write-Log ("cleared stale gateway lock artifacts: {0}" -f ($cleared -join ', ')) }
-                if ($gatewayVbs -and (Test-Path -LiteralPath $gatewayVbs)) {
-                    & wscript.exe //B $gatewayVbs
-                    Write-Log 'restart issued: gateway via fde-gateway.vbs'
-                } elseif ($gatewayCmd -and (Test-Path -LiteralPath $gatewayCmd)) {
-                    Start-Process -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c',"`"$gatewayCmd`"" -WindowStyle Hidden
-                    Write-Log 'restart issued: gateway.cmd'
-                } else {
-                    Write-Log "cannot restart gateway: launcher not found ($gatewayVbs / $gatewayCmd)"
-                }
+                Write-Log 'ollama process exists but API not ready, waiting'
             }
+            $swOl = [Diagnostics.Stopwatch]::StartNew()
+            while ($swOl.Elapsed.TotalSeconds -lt 45) {
+                Start-Sleep -Seconds 3
+                if (Test-Ol) { break }
+            }
+        } else {
+            Write-Log "ollama executable not found: $ollamaExe"
         }
     }
-}
 
-if ($DryRun) { exit 0 }
+    if (Test-Gw) { exit 0 }
 
-$deadline = (Get-Date).AddSeconds(180)
-while ((Get-Date) -lt $deadline) {
-    Start-Sleep -Seconds 10
-    if ((Test-Gw) -and (Test-Ollama)) { Write-Log 'recovered'; exit 0 }
+    # Gateway 恢复：先看是否已有正在冷启动的实例（保护窗口内不杀）
+    $t = Get-FdeGatewayTask
+    $gwProcs = @(Get-FdeGatewayProcesses)
+    if ($gwProcs.Count -gt 0) {
+        $minAge = ($gwProcs | ForEach-Object { ((Get-Date) - $_.CreationDate).TotalSeconds } | Measure-Object -Minimum).Minimum
+        if (($t -and $t.State -eq 'Running' -and $minAge -lt 240) -or ($minAge -lt 90)) {
+            Write-Log ("gateway process starting (minAge={0:N0}s, task={1}), wait instead of restart" -f $minAge, $(if ($t) { $t.State } else { 'missing' }))
+            $swW = [Diagnostics.Stopwatch]::StartNew()
+            while ($swW.Elapsed.TotalSeconds -lt 120) {
+                Start-Sleep -Seconds 5
+                if (Test-GwOnce) {
+                    Write-Log ("recovered after cold-start wait ({0:N0}s)" -f $swW.Elapsed.TotalSeconds)
+                    exit 0
+                }
+            }
+            Write-Log 'cold-start wait timed out (120s), performing clean restart'
+        }
+    }
+
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $killed = @(Stop-FdeGatewayProcesses)
+    if ($killed.Count -gt 0) { Write-Log ("stopped stale gateway processes: {0}" -f ($killed -join ', ')) }
+    $locks = @(Clear-FdeGatewayLockArtifacts)
+    if ($locks.Count -gt 0) { Write-Log ("cleared stale locks: {0}" -f ($locks -join ', ')) }
+
+    if (-not $t) {
+        Write-Log "WARN: scheduled task '$gatewayTaskName' missing, using fallback launcher (run scripts\install-scheduled-tasks.ps1 to restore)"
+    }
+    $mode = Start-FdeGatewayManaged -ForceRestart
+    Write-Log ("restart issued: {0} ({1})" -f $mode, $gatewayTaskName)
+
+    for ($i = 0; $i -lt 48; $i++) {
+        Start-Sleep -Seconds 5
+        if (Test-GwOnce) {
+            Write-Log ("recovered ({0:N0}s)" -f $sw.Elapsed.TotalSeconds)
+            exit 0
+        }
+        # 若拉起后 60s 仍无任何 gateway node 进程（如触发被 IgnoreNew/调度器瞬态拒绝吞掉），补发一次启动
+        if ($i -eq 11 -and -not (Get-FdeGatewayProcesses)) {
+            $mode2 = Start-FdeGatewayManaged -ForceRestart
+            Write-Log "no gateway process after 60s, re-issued start: $mode2"
+        }
+    }
+    Write-Log ("still unhealthy: gateway={0} ollama={1}" -f (Test-GwOnce), (Test-Ol))
+    exit 1
+} finally {
+    Exit-FdeMutex $mutex
 }
-Write-Log ("still unhealthy: gateway={0} ollama={1}" -f (Test-Gw), (Test-Ollama))
-exit 1
