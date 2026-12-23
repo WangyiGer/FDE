@@ -13,7 +13,7 @@
 - **多 Agent 协作**：`main` 与 8 个角色 Agent（采集、文案、策划、脚本、封面、剪辑、发布、复盘）按阶段协作，统一产出与状态记录落盘。
 - **确定性交付**：05 封面、06 分镜动画、07 发布包支持按上游表格/规则脚本生成，也支持切回模型生成；分镜支持中文旁白、外部素材片段与 SRT 字幕烧录。
 - **结构闸门**：每个阶段通过 `check-artifact.ps1` 硬校验后才进入下游；附带 12 个 fixture 回归用例。
-- **可评分与可追踪**：`data/runs.jsonl` 作为唯一评分账本，`rate-run.ps1` 负责评分与备忘，`dashboard/` 生成可视化看板。
+- **可评分与可追踪**：`data/runs.jsonl` 作为唯一评分账本，`rate-run.ps1` 负责评分与备忘，`dashboard/` 生成极简运营看板——首屏只保留核心状态带与节点连线流水线画布（直接展示每步最终产物摘要、过闸状态与最新执行位置高亮），任务/运行明细精简列数并按需切换，评分队列、环境与媒体参数统一收入默认折叠区。
 - **本机优先与隐私隔离**：默认使用本地 Ollama 模型；`config/`、`workspace-*/`、`reference/`、`archive/`、`_scratch/` 等敏感或运行时目录被 gitignore 排除。
 - **CI 守护**：`.github/workflows/ci.yml` 在 `windows-latest` 上运行闸门回归与无运行时自检。
 - **运行时守护与自动备份校验（Windows 本机可选）**：`install-scheduled-tasks.ps1` 一键幂等安装/修复 `OpenClaw Gateway`（自动纠正回官方 `~\.openclaw\gateway.vbs`）与 `FDE Watchdog`（5 分钟巡检，`IgnoreNew` + 10 分钟超时上限 + 互斥锁 + 双探测防误杀，统一走无 Ctrl+C 的 `/F` 进程树清理避免 `终止批处理操作吗(Y/N)?` 僵尸壳）、`FDE Backup`（镜像 + `quick(200)` 抽样校验 + 互斥锁）与每日 `04:40` `FDE Backup Verify`（全量 SHA256）。`scripts/launchers/*.vbs` 全部 `Run(..., 0, True)` 等待真实退出码，杜绝 `False` 假完成导致的多实例并发。

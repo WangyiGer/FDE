@@ -3,208 +3,231 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FDE 数字员工团队 · 运营看板</title>
-<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap">
+<title>FDE 数字员工团队 · 流水线看板</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap">
 <style>
   :root{
-    --bg:#0B1220; --panel:#121C2E; --panel-2:#16233A; --line:rgba(120,160,220,.16);
+    --bg:#0B1220; --panel:#111B2D; --panel-2:#162338; --line:rgba(120,160,220,.14);
     --text:#E8EEF9; --muted:#8FA2BF; --accent:#4CC9F0; --gold:#F5C451;
     --ok:#37D67A; --warn:#FFA94D; --bad:#FF6B6B;
-    --shadow:0 10px 30px rgba(0,0,0,.35);
   }
   *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
   body{
     background:
-      radial-gradient(1200px 600px at 15% -10%, rgba(76,201,240,.14), transparent 60%),
-      radial-gradient(900px 500px at 90% 0%, rgba(245,196,81,.10), transparent 55%),
+      radial-gradient(1000px 480px at 12% -10%, rgba(76,201,240,.12), transparent 60%),
       var(--bg);
     color:var(--text);
     font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-    font-weight:400; line-height:1.55; min-height:100vh;
+    line-height:1.55; min-height:100vh;
   }
-  /* 顶部导航吸顶（sticky，不用 fixed） */
   .topbar{
     position:sticky; top:0; z-index:30;
-    display:flex; align-items:center; justify-content:space-between; gap:16px;
-    padding:16px 28px;
-    background:rgba(11,18,32,.82); backdrop-filter:blur(14px);
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:14px 26px; background:rgba(11,18,32,.86); backdrop-filter:blur(12px);
     border-bottom:1px solid var(--line);
   }
-  .brand{display:flex;align-items:center;gap:14px}
+  .brand{display:flex;align-items:center;gap:12px}
   .logo{
-    width:46px;height:46px;border-radius:12px;display:grid;place-items:center;
-    background:linear-gradient(135deg,#4CC9F0,#3A86FF);
-    font-weight:900;letter-spacing:.5px;color:#06101F;font-size:15px;
-    box-shadow:0 6px 20px rgba(76,201,240,.35);
+    width:40px;height:40px;border-radius:11px;display:grid;place-items:center;
+    background:linear-gradient(135deg,#4CC9F0,#3A86FF);font-weight:900;color:#06101F;font-size:14px;
   }
-  .brand h1{font-size:19px;font-weight:700;letter-spacing:.3px}
+  .brand h1{font-size:17px;font-weight:700;letter-spacing:.3px}
   .brand p{font-size:12px;color:var(--muted)}
-  .top-meta{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
-  .pill{border:1px solid var(--line);padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.03)}
-  main{max-width:1240px;margin:0 auto;padding:22px 20px 60px;display:grid;gap:18px}
+  .top-meta{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+  .status-pill{padding:5px 12px;border-radius:999px;font-weight:600;border:1px solid transparent}
+  .status-pill.ok{background:rgba(55,214,122,.12);color:#7CF0AE;border-color:rgba(55,214,122,.28)}
+  .status-pill.warn{background:rgba(255,169,77,.12);color:#FFC078;border-color:rgba(255,169,77,.3)}
 
-  /* KPI */
-  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
-  .kpi{
-    background:linear-gradient(180deg,var(--panel-2),var(--panel));
-    border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);
-    position:relative;overflow:hidden;
+  main{max-width:1180px;margin:0 auto;padding:20px 20px 56px;display:grid;gap:18px}
+
+  /* 3 格轻量状态带（替代原来 5 KPI + 7 环境卡） */
+  .status-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .st-item{
+    display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:14px;
+    background:var(--panel);border:1px solid var(--line);
   }
-  .kpi::after{content:"";position:absolute;inset:auto -30% -60% auto;width:140px;height:140px;background:radial-gradient(circle,rgba(76,201,240,.16),transparent 70%)}
-  .kpi .label{font-size:12px;color:var(--muted);letter-spacing:.4px}
-  .kpi .value{font-size:30px;font-weight:800;margin-top:6px;letter-spacing:.5px}
-  .kpi .foot{font-size:11px;color:var(--muted);margin-top:4px}
-  .kpi.gold .value{color:var(--gold)}
-  .kpi.ok .value{color:var(--ok)}
-  .kpi.bad .value{color:var(--bad)}
+  .dot{width:9px;height:9px;border-radius:50%;margin-top:7px;flex:none}
+  .dot.ok{background:var(--ok);box-shadow:0 0 0 4px rgba(55,214,122,.12)}
+  .dot.warn{background:var(--warn);box-shadow:0 0 0 4px rgba(255,169,77,.12)}
+  .dot.bad{background:var(--bad);box-shadow:0 0 0 4px rgba(255,107,107,.12)}
+  .dot.none{background:rgba(143,162,191,.35)}
+  .st-item .k{font-size:12px;color:var(--muted)}
+  .st-item .v{font-size:16px;font-weight:700;margin-top:2px}
+  .st-item .f{font-size:11.5px;color:var(--muted);margin-top:2px}
 
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
-  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
-  .panel-head h2{font-size:15px;font-weight:700;letter-spacing:.3px}
-  .hint{font-size:11px;color:var(--muted)}
-  .panel-body{padding:16px 18px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .panel-head h2{font-size:15px;font-weight:700}
+  .hint{font-size:11.5px;color:var(--muted);font-weight:400}
 
-  .grid-2{display:grid;grid-template-columns:1.55fr .9fr;gap:18px;align-items:stretch}
-  @media (max-width:960px){.grid-2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
-
-  /* 运行环境 */
-  .env-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px 18px}
-  .env-card{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
-  .env-card .k{font-size:11px;color:var(--muted);letter-spacing:.3px}
-  .env-card .v{font-size:17px;font-weight:800;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .env-card .f{font-size:10.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .env-card.ok .v{color:var(--ok)}
-  .env-card.warn .v{color:var(--warn)}
-  .env-card.bad .v{color:var(--bad)}
-  @media (max-width:960px){.env-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-
-  /* 阶段条 */
-  .bar-row{display:grid;grid-template-columns:78px 1fr 130px;gap:12px;align-items:center;padding:8px 0}
-  .bar-row .name{font-size:13px;color:var(--text);font-weight:500}
-  .bar-track{height:10px;border-radius:6px;background:rgba(255,255,255,.06);overflow:hidden}
-  .bar-fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#3A86FF,#4CC9F0);transition:width .6s ease}
-  .bar-row .num{font-size:12px;color:var(--muted);text-align:right}
-  .bar-track.miss{background:rgba(255,107,107,.18)}
-
-  /* 环图 */
-  .donut-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:6px}
-  .donut{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;position:relative}
-  .donut::before{content:"";position:absolute;inset:18px;border-radius:50%;background:var(--panel)}
-  .donut .inner{position:relative;z-index:2;text-align:center}
-  .donut .pct{font-size:26px;font-weight:800}
-  .donut .cap{font-size:11px;color:var(--muted)}
-  .legend{display:flex;gap:14px;font-size:11px;color:var(--muted)}
-  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:middle}
-
-  /* 筛选 */
-  .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .chip{
-    border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--muted);
-    padding:6px 12px;border-radius:999px;font-size:12px;cursor:pointer;transition:.2s;font-family:inherit;
-  }
-  .chip:hover{border-color:rgba(76,201,240,.45);color:var(--text)}
-  .chip.active{background:rgba(76,201,240,.16);border-color:rgba(76,201,240,.55);color:#DFF6FF}
-  .chip .count{opacity:.7;margin-left:5px;font-size:11px}
+  /* 流水线画布 */
+  .flow-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .task-picker{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
   select,input{
     background:var(--panel-2);border:1px solid var(--line);color:var(--text);
-    padding:7px 10px;border-radius:10px;font-size:12px;font-family:inherit;outline:none;
+    padding:7px 11px;border-radius:9px;font-size:12.5px;font-family:inherit;outline:none;max-width:100%;
   }
-  input::placeholder{color:#6D7E9B}
   select:focus,input:focus{border-color:rgba(76,201,240,.55)}
+  #taskSelect{max-width:330px}
+  .task-brief{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    padding:10px 18px;font-size:12px;color:var(--muted);border-bottom:1px dashed rgba(120,160,220,.12);
+  }
+  .task-brief .tags{display:flex;gap:8px;flex-wrap:wrap}
+  .tag{padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:11.5px;color:var(--text)}
+  .tag.ok{color:#7CF0AE;border-color:rgba(55,214,122,.25)}
+  .tag.warn{color:#FFC078;border-color:rgba(255,169,77,.25)}
 
-  /* 表格 */
-  .table-wrap{max-height:520px;overflow:auto}
+  .flow-canvas{display:flex;align-items:stretch;padding:20px 18px;gap:0}
+  .flow-item{display:flex;align-items:center;flex:1 1 0;min-width:0}
+  .node-card{
+    flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px;text-align:left;
+    background:var(--panel-2);border:1px solid var(--line);border-radius:13px;padding:12px 12px;
+    cursor:pointer;transition:border-color .18s,transform .18s,box-shadow .18s;font-family:inherit;color:var(--text);
+    position:relative;min-height:158px;
+  }
+  .node-card:hover{border-color:rgba(76,201,240,.55);transform:translateY(-2px)}
+  .node-card.pass{border-color:rgba(55,214,122,.26)}
+  .node-card.fail{border-color:rgba(255,107,107,.38)}
+  .node-card.none{opacity:.58;background:rgba(22,35,56,.45)}
+  .node-card.is-current{
+    border-color:rgba(76,201,240,.85);
+    box-shadow:0 0 0 3px rgba(76,201,240,.14), 0 10px 26px rgba(0,0,0,.28);
+  }
+  .node-top{display:flex;align-items:center;gap:6px;padding-right:30px}
+  .node-no{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .node-name{font-size:13.5px;font-weight:700;white-space:nowrap}
+  .cur-badge{
+    position:absolute;top:9px;right:9px;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;
+    background:rgba(76,201,240,.18);color:#9BE7FF;border:1px solid rgba(76,201,240,.35);
+  }
+  .node-state{display:flex;align-items:center;gap:6px;font-size:11.5px;flex-wrap:wrap}
+  .node-brief{
+    font-size:11.5px;color:#B9C8E2;line-height:1.5;flex:1;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;
+  }
+  .node-foot{font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between;gap:6px}
+  .connector{flex:0 0 22px;height:2px;background:rgba(55,214,122,.4);position:relative;margin:0 2px}
+  .connector::after{content:"";position:absolute;right:-1px;top:-4px;border-left:7px solid rgba(55,214,122,.55);border-top:5px solid transparent;border-bottom:5px solid transparent}
+  .connector.dash{background:repeating-linear-gradient(90deg,rgba(143,162,191,.35) 0 4px,transparent 4px 8px)}
+  .connector.dash::after{border-left-color:rgba(143,162,191,.4)}
+
+  @media (max-width:1060px){
+    .flow-canvas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .flow-item{display:block}
+    .connector{display:none}
+    .node-card{height:100%;min-height:140px}
+  }
+  @media (max-width:900px){
+    .status-strip{grid-template-columns:1fr}
+    #taskSelect{max-width:230px}
+  }
+  @media (max-width:620px){
+    .flow-canvas{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px}
+    .topbar{padding:12px 16px}
+    main{padding:14px 12px 44px}
+  }
+
+  /* 明细表格（只保留少量关键列） */
+  .tabs{display:flex;gap:6px}
+  .tab{
+    border:1px solid var(--line);background:transparent;color:var(--muted);
+    padding:6px 14px;border-radius:9px;font-size:12.5px;cursor:pointer;font-family:inherit;transition:.15s;
+  }
+  .tab:hover{color:var(--text)}
+  .tab.active{background:rgba(76,201,240,.15);border-color:rgba(76,201,240,.45);color:#E6F8FF}
+  .hidden{display:none}
+  .table-wrap{overflow:auto;max-height:440px}
   table{width:100%;border-collapse:collapse;font-size:12.5px}
   thead th{
-    position:sticky;top:0;background:#101A2B;z-index:2;
-    text-align:left;font-weight:600;color:var(--muted);padding:11px 14px;
-    border-bottom:1px solid var(--line);white-space:nowrap;font-size:11.5px;letter-spacing:.4px;
+    position:sticky;top:0;background:#101A2C;z-index:2;text-align:left;
+    color:var(--muted);font-weight:600;font-size:11.5px;padding:10px 16px;border-bottom:1px solid var(--line);white-space:nowrap;
   }
-  tbody td{padding:10px 14px;border-bottom:1px solid rgba(120,160,220,.10);vertical-align:middle}
-  tbody tr{cursor:pointer;transition:background .15s}
-  tbody tr:hover{background:rgba(76,201,240,.07)}
+  tbody td{padding:11px 16px;border-bottom:1px solid rgba(120,160,220,.08);vertical-align:middle}
+  tbody tr.clickable{cursor:pointer}
+  tbody tr:hover{background:rgba(76,201,240,.05)}
+  .right{text-align:right}
+  th.right{text-align:right}
+  .t-name{font-weight:600}
+  .t-sub{font-size:11px;color:var(--muted);margin-top:2px}
+  .progress-dots{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+  .pdot{width:12px;height:12px;border-radius:50%;background:rgba(143,162,191,.2);display:inline-block}
+  .pdot.pass{background:var(--ok)}
+  .pdot.fail{background:var(--bad)}
   .badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600}
   .badge.pass{background:rgba(55,214,122,.14);color:#7CF0AE}
   .badge.fail{background:rgba(255,107,107,.16);color:#FFA0A0}
   .badge.na{background:rgba(255,255,255,.06);color:var(--muted)}
-  .stars{color:var(--gold);letter-spacing:1px;font-size:12px}
-  .stars .off{color:rgba(255,255,255,.16)}
+  .stars{color:var(--gold);font-weight:600;white-space:nowrap}
   .muted{color:var(--muted)}
-
-  /* 队列 */
-  .queue-item{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px dashed rgba(120,160,220,.14)}
-  .queue-item:last-child{border-bottom:none}
-  .queue-item .t{font-size:12.5px}
-  .queue-item .s{font-size:11px;color:var(--muted);margin-top:2px}
+  .ellipsis{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mini-btn{
-    border:1px solid rgba(76,201,240,.4);background:rgba(76,201,240,.10);color:#CFEFFF;
-    padding:5px 10px;border-radius:8px;font-size:11px;cursor:pointer;font-family:inherit;white-space:nowrap;
+    border:1px solid rgba(76,201,240,.35);background:rgba(76,201,240,.08);color:#CFEFFF;
+    padding:4px 10px;border-radius:7px;font-size:11.5px;cursor:pointer;font-family:inherit;white-space:nowrap;
   }
-  .mini-btn:hover{background:rgba(76,201,240,.2)}
-  .bad-item{padding:10px 0;border-bottom:1px dashed rgba(255,160,160,.16)}
-  .bad-item:last-child{border-bottom:none}
-  .bad-item .t{font-size:12.5px}
-  .bad-item .note{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .mini-btn:hover{background:rgba(76,201,240,.18)}
+  .run-toolbar{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    padding:11px 16px;border-bottom:1px solid var(--line);
+  }
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{
+    border:1px solid var(--line);background:transparent;color:var(--muted);
+    padding:4px 11px;border-radius:999px;font-size:11.5px;cursor:pointer;font-family:inherit;
+  }
+  .chip.active{background:rgba(76,201,240,.15);border-color:rgba(76,201,240,.5);color:#DFF6FF}
+  #search{width:230px}
+
+  /* 折叠区（低频信息默认收起） */
+  details.fold summary{
+    list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:13px 18px;font-size:13.5px;font-weight:600;flex-wrap:wrap;
+  }
+  details.fold summary::-webkit-details-marker{display:none}
+  details.fold summary > span:first-child::before{content:"▸";color:var(--muted);margin-right:8px;font-size:12px}
+  details.fold[open] summary > span:first-child::before{content:"▾"}
+  details.fold[open] summary{border-bottom:1px solid var(--line)}
+  .fold-body{padding:14px 18px}
+  .fold-body h3{font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:8px}
+  .fold-body h3.mt{margin-top:18px}
+  .todo-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:800px){.todo-grid{grid-template-columns:1fr}}
+  .mini-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed rgba(120,160,220,.12);font-size:12px}
+  .mini-item:last-child{border-bottom:none}
+  .env-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  @media (max-width:960px){.env-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .env-card{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+  .env-card .k{font-size:11px;color:var(--muted)}
+  .env-card .v{font-size:14px;font-weight:700;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .env-card .f{font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .env-card.ok .v{color:var(--ok)}
+  .env-card.warn .v{color:var(--warn)}
+  .team{display:flex;flex-wrap:wrap;gap:8px}
+  .member{border:1px solid var(--line);border-radius:9px;padding:5px 10px;font-size:11.5px;color:var(--muted)}
+  .member b{color:var(--text);font-weight:600}
+  .footer-note{color:var(--muted);font-size:11px;text-align:center;padding-top:2px}
 
   /* 抽屉 */
   #drawer{
-    position:fixed;top:0;right:0;height:100%;width:min(560px,92vw);
+    position:fixed;top:0;right:0;height:100%;width:min(600px,94vw);
     background:#0E1728;border-left:1px solid var(--line);box-shadow:-20px 0 40px rgba(0,0,0,.45);
-    transform:translateX(105%);transition:transform .28s ease;z-index:50;display:flex;flex-direction:column;
+    transform:translateX(105%);transition:transform .25s ease;z-index:50;display:flex;flex-direction:column;
   }
   #drawer.open{transform:translateX(0)}
-  .drawer-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:18px 20px;border-bottom:1px solid var(--line)}
+  .drawer-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
   .drawer-head h3{font-size:15px}
-  .drawer-head p{font-size:11px;color:var(--muted);margin-top:4px}
-  .close{border:none;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;line-height:1}
-  .drawer-body{padding:16px 20px;overflow:auto;display:grid;gap:12px}
-  .kv{display:grid;grid-template-columns:88px 1fr;gap:8px;font-size:12px}
+  .drawer-head p{font-size:11.5px;color:var(--muted);margin-top:4px}
+  .close{border:none;background:transparent;color:var(--muted);font-size:22px;cursor:pointer;line-height:1}
+  .drawer-body{padding:16px 20px;overflow:auto;display:grid;gap:12px;align-content:start}
+  .kv{display:grid;grid-template-columns:78px 1fr;gap:7px;font-size:12.5px}
   .kv .k{color:var(--muted)}
   pre{
     background:#0A1322;border:1px solid var(--line);border-radius:12px;padding:14px;
     font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;color:#C9D8F0;
-    white-space:pre-wrap;word-break:break-word;max-height:46vh;overflow:auto;line-height:1.6;
+    white-space:pre-wrap;word-break:break-word;max-height:58vh;overflow:auto;line-height:1.6;
   }
   .copy-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .footer-note{color:var(--muted);font-size:11px;text-align:center;padding-top:4px}
-  .team{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px}
-  .member{border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:11.5px;color:var(--muted);background:rgba(255,255,255,.02)}
-  .member b{color:var(--text);font-weight:600}
-
-  /* 视图切换 */
-  .tabs{display:flex;gap:8px;flex-wrap:wrap}
-  .tab{
-    border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--muted);
-    padding:8px 16px;border-radius:10px;font-size:12.5px;cursor:pointer;font-family:inherit;transition:.18s;
-  }
-  .tab:hover{color:var(--text);border-color:rgba(76,201,240,.4)}
-  .tab.active{background:linear-gradient(135deg,rgba(76,201,240,.2),rgba(58,134,255,.16));border-color:rgba(76,201,240,.5);color:#E6F8FF}
-  .hidden{display:none}
-
-  /* 任务视图 */
-  .task-card{border-bottom:1px dashed rgba(120,160,220,.14);padding:14px 0}
-  .task-card:last-child{border-bottom:none}
-  .task-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-  .task-top .tid{font-size:13px;font-weight:600}
-  .task-top .meta{font-size:11px;color:var(--muted)}
-  .pipeline{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-  .step{
-    display:flex;flex-direction:column;gap:2px;min-width:92px;
-    border:1px solid var(--line);border-radius:9px;padding:6px 9px;font-size:11px;background:rgba(255,255,255,.02);
-  }
-  .step .k{color:var(--muted);font-size:10px;letter-spacing:.4px}
-  .step .v{font-weight:600}
-  .step.pass{border-color:rgba(55,214,122,.4);background:rgba(55,214,122,.08)}
-  .step.fail{border-color:rgba(255,107,107,.42);background:rgba(255,107,107,.08)}
-  .step.none{opacity:.42}
-
-  /* Agent 榜 */
-  .agent-row{display:grid;grid-template-columns:150px 1fr 90px 90px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px dashed rgba(120,160,220,.12)}
-  .agent-row:last-child{border-bottom:none}
-  .agent-row .an{font-size:12.5px}
-  .agent-row .track{height:8px;background:rgba(255,255,255,.06);border-radius:5px;overflow:hidden}
-  .agent-row .fill{height:100%;background:linear-gradient(90deg,#F5C451,#FFA94D);border-radius:5px}
-  .agent-row .num{font-size:11.5px;color:var(--muted);text-align:right}
 </style>
 </head>
 <body>
@@ -213,87 +236,98 @@
   <div class="brand">
     <span class="logo">FDE</span>
     <div>
-      <h1>数字员工团队 · 运营看板</h1>
-      <p>9 个 Agent · 8 阶段流水线 · 合规探针 + 结构闸门 + 人工评分</p>
+      <h1>数字员工团队</h1>
+      <p>流水线画布 · 产物速览</p>
     </div>
   </div>
   <div class="top-meta">
-    <span class="pill" id="genAt">生成时间</span>
-    <span class="pill">数据：runs.jsonl</span>
+    <span class="status-pill ok" id="overallPill">● 运行正常</span>
+    <span id="genAt"></span>
   </div>
 </header>
 
 <main>
-  <section class="kpis" id="kpis"></section>
+  <!-- 1. 核心状态带：只有 3 格 -->
+  <section class="status-strip" id="statusStrip" aria-label="核心状态"></section>
 
-  <section class="panel">
-    <div class="panel-head"><h2>运行环境</h2><span class="hint">构建时快照：磁盘 / Gateway 托管 / 备份与校验 / 媒体链 / 远端</span></div>
-    <div class="env-grid" id="envGrid"></div>
-  </section>
-
-  <section class="panel">
-    <div class="panel-head"><h2>媒体与发布</h2><span class="hint" id="mediaHint">最近任务：封面 / 分镜 / SRT / 发布包</span></div>
-    <div class="env-grid" id="mediaGrid"></div>
-  </section>
-
-  <section class="grid-2">
-    <div class="panel">
-      <div class="panel-head"><h2>阶段质量</h2><span class="hint">条长＝闸门通过率，右侧＝均分 / 运行次数</span></div>
-      <div class="panel-body" id="stageBars"></div>
+  <!-- 2. 节点连线流水线画布：默认主视觉 -->
+  <section class="panel" id="flowPanel">
+    <div class="panel-head">
+      <div class="flow-title">
+        <h2>生产流水线</h2>
+        <span class="hint">节点内为该步最终产物摘要 · 点击查看全文</span>
+      </div>
+      <div class="task-picker">
+        <label for="taskSelect">当前任务</label>
+        <select id="taskSelect"></select>
+      </div>
     </div>
-    <div class="panel">
-      <div class="panel-head"><h2>闸门与风险</h2><span class="hint">全部运行</span></div>
-      <div class="panel-body" id="donutWrap"></div>
-    </div>
+    <div class="task-brief" id="taskBrief"></div>
+    <div class="flow-canvas" id="flowCanvas" aria-label="流水线节点图"></div>
   </section>
 
-  <section class="panel">
+  <!-- 3. 明细面板：默认任务列表（4 列），运行明细默认只看最终版（6 列） -->
+  <section class="panel" id="detailPanel">
     <div class="panel-head">
       <div class="tabs">
-        <button class="tab active" data-view="runs">运行记录</button>
-        <button class="tab" data-view="tasks">任务视图</button>
-        <button class="tab" data-view="agents">Agent 排行</button>
+        <button class="tab active" data-view="tasks" type="button">任务列表</button>
+        <button class="tab" data-view="runs" type="button">运行明细</button>
       </div>
-      <div class="filters" id="runFilters">
-        <button class="chip active" data-filter="all">全部<span class="count" id="c-all"></span></button>
-        <button class="chip" data-filter="final">只看最终版<span class="count" id="c-final"></span></button>
-        <button class="chip" data-filter="unrated">待评分<span class="count" id="c-unrated"></span></button>
-        <button class="chip" data-filter="bad">需整改<span class="count" id="c-bad"></span></button>
-        <button class="chip" data-filter="gatefail">闸门失败<span class="count" id="c-gatefail"></span></button>
-        <select id="stageSel"><option value="all">全部阶段</option></select>
-        <input id="search" type="search" placeholder="搜任务 / Agent / 备注 / 产出正文">
-      </div>
+      <span class="hint" id="summaryLine"></span>
     </div>
-    <div class="table-wrap" id="viewRuns">
-      <table>
-        <thead>
-          <tr>
-            <th>#</th><th>时间</th><th>任务</th><th>阶段</th><th>Agent</th><th>模型</th>
-            <th>耗时</th><th>字节</th><th>闸门</th><th>状态</th><th>风险</th><th>评分</th>
-          </tr>
-        </thead>
-        <tbody id="runBody"></tbody>
-      </table>
-    </div>
-    <div class="panel-body hidden" id="viewTasks"></div>
-    <div class="panel-body hidden" id="viewAgents"></div>
-  </section>
 
-  <section class="grid-2">
-    <div class="panel">
-      <div class="panel-head"><h2>待评分</h2><span class="hint">每跑一段都该被看一次</span></div>
-      <div class="panel-body" id="queue"></div>
+    <div id="viewTasks">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>任务</th><th>阶段进度</th><th>最近运行</th><th class="right">操作</th></tr>
+          </thead>
+          <tbody id="taskBody"></tbody>
+        </table>
+      </div>
     </div>
-    <div class="panel">
-      <div class="panel-head"><h2>需整改（低于 3★）</h2><span class="hint">重跑过闸门后再评</span></div>
-      <div class="panel-body" id="badList"></div>
+
+    <div id="viewRuns" class="hidden">
+      <div class="run-toolbar">
+        <div class="chips">
+          <button class="chip active" data-filter="final" type="button">最终版</button>
+          <button class="chip" data-filter="all" type="button">全部</button>
+          <button class="chip" data-filter="unrated" type="button">待评分</button>
+          <button class="chip" data-filter="fail" type="button">未过闸</button>
+        </div>
+        <input id="search" type="search" placeholder="搜任务 / 阶段 / 正文" aria-label="搜索记录">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>时间</th><th>任务</th><th>阶段</th><th>闸门</th><th>评分</th><th class="right">正文</th></tr>
+          </thead>
+          <tbody id="runBody"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
-  <section class="panel">
-    <div class="panel-head"><h2>团队构成</h2><span class="hint">main 调度，8 个角色分工</span></div>
-    <div class="team" id="team"></div>
-  </section>
+  <!-- 4. 低频信息：默认全部折叠收起 -->
+  <details class="panel fold" id="todoFold">
+    <summary><span>评分与整改提醒</span><span class="hint" id="todoSummary"></span></summary>
+    <div class="fold-body todo-grid">
+      <div><h3>待评分（只看最终版）</h3><div id="queue"></div></div>
+      <div><h3>低分参考（最终版 &lt; 3★）</h3><div id="badList"></div></div>
+    </div>
+  </details>
+
+  <details class="panel fold" id="envFold">
+    <summary><span>运行环境、媒体与团队明细</span><span class="hint" id="envSummary"></span></summary>
+    <div class="fold-body">
+      <h3>运行环境（构建时快照）</h3>
+      <div class="env-grid" id="envGrid"></div>
+      <h3 class="mt">媒体产物<span class="hint" id="mediaHint" style="margin-left:8px;font-weight:400"></span></h3>
+      <div class="env-grid" id="mediaGrid"></div>
+      <h3 class="mt">团队角色</h3>
+      <div class="team" id="team"></div>
+    </div>
+  </details>
 
   <p class="footer-note" id="footNote"></p>
 </main>
@@ -301,13 +335,13 @@
 <aside id="drawer" aria-hidden="true">
   <div class="drawer-head">
     <div><h3 id="dTitle">运行详情</h3><p id="dSub"></p></div>
-    <button class="close" id="dClose" aria-label="关闭">×</button>
+    <button class="close" id="dClose" type="button" aria-label="关闭">×</button>
   </div>
   <div class="drawer-body" id="dBody"></div>
 </aside>
 
 <script>
-/* ===== 数据（构建时注入，file:// 直接打开也能用） ===== */
+/* ===== 构建期注入的数据（file:// 直接打开即可用） ===== */
 const RUNS = __RUNS_JSON__;
 const ARTIFACTS = __ARTIFACTS_JSON__;
 const META = __META_JSON__;
@@ -317,348 +351,413 @@ const STAGES = [
   ['fengmain','封面设计'],['jianji','剪辑包装'],['fabu','发布'],['baobiao','数据复盘']
 ];
 const STAGE_NAME = Object.fromEntries(STAGES);
-const state = { filter:'all', stage:'all', q:'', current:null };
+// 只展示账本里真正跑过的阶段，未使用过的阶段不占画布位置
+const ACTIVE_STAGES = STAGES.filter(([k]) => RUNS.some(r => r.stage === k));
 
-/* ===== 工具 ===== */
+const state = { taskId:null, view:'tasks', filter:'final', q:'' };
 const el = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pct = (a,b) => b ? Math.round(a/b*100) : 0;
-const avg = (arr) => arr.length ? arr.reduce((x,y)=>x+y,0)/arr.length : null;
+const hasStars = (r) => r && r.stars !== null && r.stars !== undefined;
+const avg = (arr) => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
+const fmtTime = (ts) => String(ts || '').slice(5,16);
 
-function stars(n){
-  if (n === null || n === undefined) return '<span class="muted">—</span>';
-  let s = '';
-  for (let i=1;i<=5;i++) s += `<span class="${i<=n?'':'off'}">★</span>`;
-  return `<span class="stars" title="${n} 星">${s}</span>`;
+function starText(n){
+  return (n === null || n === undefined) ? '<span class="muted">未评</span>' : `<span class="stars">${Number(n)}★</span>`;
 }
 
-/* ===== KPI ===== */
-function renderKpis(){
-  const total = RUNS.length;
-  const rated = RUNS.filter(r => r.stars !== null && r.stars !== undefined);
-  const avgScore = avg(rated.map(r=>r.stars));
-  const gatePass = RUNS.filter(r=>r.gate === 'PASS').length;
-  const riskRuns = RUNS.filter(r=>r.risks > 0).length;
-  const unrated = total - rated.length;
+/* ===== 任务聚合（按最终版判断每步状态，不被历史重跑干扰） ===== */
+function getTasks(){
+  const map = new Map();
+  for (const r of RUNS) {
+    if (!map.has(r.taskId)) map.set(r.taskId, []);
+    map.get(r.taskId).push(r);
+  }
+  const list = [];
+  for (const [tid, rs] of map.entries()) {
+    rs.sort((a,b)=>b.id-a.id);
+    const finals = {};
+    for (const r of rs) {
+      if (r.isFinal && !finals[r.stage]) finals[r.stage] = r;
+    }
+    // 兜底：某阶段全是旧版备注时取该阶段最后一条
+    for (const r of rs) if (!finals[r.stage]) finals[r.stage] = r;
+    const doneCount = ACTIVE_STAGES.filter(([k]) => finals[k] && finals[k].gate === 'PASS').length;
+    const rated = Object.values(finals).filter(hasStars);
+    list.push({ id:tid, runs:rs, finals, last:rs[0], doneCount, avgScore:avg(rated.map(r=>Number(r.stars))) });
+  }
+  return list.sort((a,b)=>b.last.id - a.last.id);
+}
+const TASKS = getTasks();
 
-  const cards = [
-    { cls:'', label:'运行次数', value: total, foot:`${new Set(RUNS.map(r=>r.taskId)).size} 个任务` },
-    { cls:'ok', label:'闸门通过率', value: pct(gatePass,total)+'%', foot:`${gatePass}/${total} 通过结构闸门` },
-    { cls:'bad', label:'风险命中', value: riskRuns, foot:'编造 / 假文件 / 无来源数字' },
-    { cls:'gold', label:'人工均分', value: avgScore ? avgScore.toFixed(1) : '—', foot:`已评 ${rated.length} 条` },
-    { cls:'', label:'待评分', value: unrated, foot: unrated ? '逐条看一遍再评' : '全部已评' }
+/* 提取产物正文里第一句有效内容作为节点摘要（真实落盘内容，不编造） */
+function briefOf(path){
+  const raw = ARTIFACTS[path] || '';
+  if (!raw) return '暂无正文快照';
+  const lines = raw.split(/\r?\n/);
+  let fallback = '';
+  for (let line of lines) {
+    let s = line.replace(/^\s*[#>\-\*]+\s*/, '').replace(/\*\*/g, '').replace(/`+/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim();
+    if (!s || /^(任务|时间|模型|Agent)\s*[:：]/.test(s)) continue;
+    if (!fallback) fallback = s;
+    if (line.trim().startsWith('#')) continue; // 优先取正文句而不是标题
+    if (s.length < 6) continue;
+    return s.length > 56 ? s.slice(0, 56) + '…' : s;
+  }
+  if (fallback) return fallback.length > 56 ? fallback.slice(0, 56) + '…' : fallback;
+  return `已产出 ${raw.length} 字内容`;
+}
+
+/* ===== 1. 顶部状态灯 + 3 格状态带 ===== */
+function renderStatus(){
+  const s = META.system || {};
+  const m = META.media || null;
+  const age = typeof s.backupAgeHours === 'number' ? s.backupAgeHours : null;
+  const gwOk = !!(s.gatewayLive && s.gatewayTaskState === 'Running');
+  const backupOk = age !== null && age <= 8;
+  const verifyOk = !!s.verifyOk;
+  const driveOk = s.driveHealth === 'Healthy';
+  const allOk = gwOk && backupOk && verifyOk && driveOk;
+
+  const notes = [];
+  if (!gwOk) notes.push('Gateway 未处于官方任务托管健康态');
+  if (!backupOk) notes.push('主备份超过 8 小时或无记录');
+  if (!verifyOk) notes.push('备份校验未通过');
+  if (!driveOk) notes.push('项目盘健康状态非 Healthy');
+  if (s.secondaryDir && !s.secondaryAvailable) notes.push('副盘备份目标当前未挂载');
+
+  const pill = el('overallPill');
+  pill.className = 'status-pill ' + (allOk ? 'ok' : 'warn');
+  pill.textContent = allOk ? '● 核心运行正常' : '● 有注意事项';
+  pill.title = notes.length ? notes.join('\n') : 'Gateway、主备份、校验与磁盘均正常';
+  el('genAt').textContent = '更新于 ' + (META.generatedAt || '').slice(5);
+
+  const items = [
+    {
+      cls: gwOk ? 'ok' : 'bad',
+      k:'运行服务',
+      v: gwOk ? '正常托管中' : (s.gatewayLive ? '在线（非任务托管）' : '未运行'),
+      f:`Gateway ${s.gatewayLive ? '在线' : '离线'} · 计划任务 ${s.gatewayTaskState || '未知'}`
+    },
+    {
+      cls: (backupOk && verifyOk) ? 'ok' : 'warn',
+      k:'数据备份',
+      v: age === null ? '暂无备份记录' : `${age} 小时前已备份`,
+      f:`${verifyOk ? '哈希校验通过' : '校验未通过'}${s.secondaryDir && !s.secondaryAvailable ? ' · 副盘未挂载（仅提醒）' : ''}`
+    },
+    {
+      cls: driveOk ? 'ok' : 'warn',
+      k:'成片与磁盘',
+      v: m ? `最新成片 ${m.voiceSeconds}s` : '暂无成片产物',
+      f:`${s.drive || ''} 盘 ${s.driveHealth || '未知'} · 剩余 ${s.driveFreeGB ?? '—'} GB`
+    }
   ];
-  el('kpis').innerHTML = cards.map(c => `
-    <div class="kpi ${c.cls}">
-      <span class="label">${c.label}</span>
-      <span class="value">${c.value}</span>
-      <span class="foot">${c.foot}</span>
+  el('statusStrip').innerHTML = items.map(i => `
+    <div class="st-item">
+      <span class="dot ${i.cls}"></span>
+      <div><div class="k">${esc(i.k)}</div><div class="v">${esc(i.v)}</div><div class="f">${esc(i.f)}</div></div>
     </div>`).join('');
 }
 
-/* ===== 阶段条 ===== */
-function renderStages(){
-  const rows = STAGES.map(([key,name]) => {
-    const rs = RUNS.filter(r=>r.stage===key);
-    if (!rs.length) return null;
-    const pass = rs.filter(r=>r.gate==='PASS').length;
-    const rated = rs.filter(r=>r.stars!==null && r.stars!==undefined);
-    const a = avg(rated.map(r=>r.stars));
-    const p = pct(pass, rs.length);
-    return `
-      <div class="bar-row">
-        <span class="name">${name}</span>
-        <span class="bar-track ${p===0?'miss':''}"><span class="bar-fill" style="width:${Math.max(p,3)}%"></span></span>
-        <span class="num">${a!==null?a.toFixed(1):'—'} 分 · ${rs.length} 次</span>
-      </div>`;
-  }).filter(Boolean).join('');
-  el('stageBars').innerHTML = rows || '<span class="muted">还没有运行记录</span>';
+/* ===== 2. 流水线节点画布 ===== */
+function renderTaskOptions(){
+  const sel = el('taskSelect');
+  sel.innerHTML = TASKS.map(t => `<option value="${esc(t.id)}">${esc(t.id)}（通过 ${t.doneCount}/${ACTIVE_STAGES.length}）</option>`).join('');
+  sel.value = state.taskId;
+  sel.onchange = () => { state.taskId = sel.value; renderFlow(); highlightTaskRow(); };
 }
 
-/* ===== 环图 ===== */
-function renderDonut(){
-  const total = RUNS.length;
-  const pass = RUNS.filter(r=>r.gate==='PASS').length;
-  const fail = total - pass;
-  const p = pct(pass,total);
-  el('donutWrap').innerHTML = `
-    <div class="donut" style="background:conic-gradient(var(--ok) 0 ${p}%, rgba(255,107,107,.55) ${p}% 100%)">
-      <div class="inner"><div class="pct">${p}%</div><div class="cap">闸门通过</div></div>
+function renderFlow(){
+  const t = TASKS.find(x => x.id === state.taskId) || TASKS[0];
+  if (!t) {
+    el('taskBrief').innerHTML = '<span>暂无任务运行记录</span>';
+    el('flowCanvas').innerHTML = '<span class="muted">跑一次流水线后，这里会出现节点连线图。</span>';
+    return;
+  }
+  state.taskId = t.id;
+  if (el('taskSelect').value !== t.id) el('taskSelect').value = t.id;
+
+  const passTag = t.doneCount === ACTIVE_STAGES.length
+    ? `<span class="tag ok">${t.doneCount}/${ACTIVE_STAGES.length} 阶段全部过闸</span>`
+    : `<span class="tag warn">已过闸 ${t.doneCount}/${ACTIVE_STAGES.length} 阶段</span>`;
+  el('taskBrief').innerHTML = `
+    <div class="tags">
+      ${passTag}
+      <span class="tag">最终均分 ${t.avgScore !== null ? t.avgScore.toFixed(1) + '★' : '未评'}</span>
+      <span class="tag">最近更新 ${esc(fmtTime(t.last.ts))}</span>
     </div>
-    <div class="legend">
-      <span><span class="dot" style="background:var(--ok)"></span>PASS ${pass}</span>
-      <span><span class="dot" style="background:rgba(255,107,107,.75)"></span>FAIL ${fail}</span>
-    </div>`;
+    <span>历史共跑 ${t.runs.length} 次（含重跑，节点只展示最终版）</span>`;
+
+  // 当前执行位置 = 该任务最近一次落盘的阶段
+  const currentStage = t.last ? t.last.stage : null;
+  const html = [];
+  ACTIVE_STAGES.forEach(([key, name], idx) => {
+    const r = t.finals[key];
+    const cls = !r ? 'none' : (r.gate === 'PASS' ? 'pass' : (r.gate === 'FAIL' ? 'fail' : ''));
+    const isCur = currentStage === key;
+    const badge = !r
+      ? '<span class="badge na">未运行</span>'
+      : `<span class="badge ${r.gate === 'PASS' ? 'pass' : (r.gate === 'FAIL' ? 'fail' : 'na')}">${r.gate === 'PASS' ? '已通过' : esc(r.gate || '已跑')}</span>`;
+    const body = r ? briefOf(r.path) : '该任务未执行此阶段';
+    html.push(`
+      <div class="flow-item">
+        <button type="button" class="node-card ${cls}${isCur ? ' is-current' : ''}" data-node-id="${r ? r.id : ''}" data-stage="${esc(key)}" title="${esc(name)}：点击查看详情">
+          ${isCur ? '<span class="cur-badge">最新</span>' : ''}
+          <div class="node-top"><span class="node-no">${String(idx+1).padStart(2,'0')}</span><span class="node-name">${esc(name)}</span></div>
+          <div class="node-state">${badge}${r && hasStars(r) ? starText(r.stars) : ''}</div>
+          <div class="node-brief">${esc(body)}</div>
+          <div class="node-foot"><span>${r ? '#' + r.id + ' · ' + r.seconds + 's' : '—'}</span>${r ? '<span>查看 →</span>' : ''}</div>
+        </button>
+      </div>`);
+    if (idx < ACTIVE_STAGES.length - 1) {
+      const nextR = t.finals[ACTIVE_STAGES[idx+1][0]];
+      // 当前节点过闸即认为连线走通；当前未跑阶段画灰虚线
+      const linked = r && r.gate === 'PASS' && nextR;
+      html.push(`<div class="connector${linked ? '' : ' dash'}" aria-hidden="true"></div>`);
+    }
+  });
+  el('flowCanvas').innerHTML = html.join('');
+  el('flowCanvas').querySelectorAll('.node-card').forEach(btn => {
+    btn.onclick = () => {
+      const rid = Number(btn.dataset.nodeId);
+      if (rid) { openDrawer(rid); return; }
+      const t = TASKS.find(x => x.id === state.taskId);
+      const other = t ? t.runs.find(x => x.stage === btn.dataset.stage) : null;
+      if (other) openDrawer(other.id);
+    };
+  });
 }
 
-/* ===== 列表 ===== */
-function filtered(){
-  return RUNS.filter(r=>{
-    if (state.stage !== 'all' && r.stage !== state.stage) return false;
-    if (state.filter === 'unrated' && r.stars !== null && r.stars !== undefined) return false;
-    if (state.filter === 'bad' && !(r.stars !== null && r.stars !== undefined && r.stars < 3)) return false;
-    if (state.filter === 'gatefail' && r.gate !== 'FAIL') return false;
+/* ===== 3. 明细视图（默认任务列表；运行明细默认只看最终版） ===== */
+function renderTaskRows(){
+  el('taskBody').innerHTML = TASKS.map(t => {
+    const dots = ACTIVE_STAGES.map(([k, name]) => {
+      const r = t.finals[k];
+      const cls = !r ? '' : (r.gate === 'PASS' ? 'pass' : 'fail');
+      const tip = `${name}：${!r ? '未运行' : (r.gate || '') + (hasStars(r) ? ' · ' + r.stars + '★' : '')}`;
+      return `<span class="pdot ${cls}" title="${esc(tip)}"></span>`;
+    }).join('');
+    return `
+      <tr class="clickable task-row" data-task="${esc(t.id)}" id="task-row-${esc(t.id)}">
+        <td>
+          <div class="t-name">${esc(t.id)}</div>
+          <div class="t-sub">${t.doneCount}/${ACTIVE_STAGES.length} 阶段通过 · 累计跑 ${t.runs.length} 次</div>
+        </td>
+        <td><div class="progress-dots">${dots}</div></td>
+        <td>
+          <div>${esc(fmtTime(t.last.ts))}</div>
+          <div class="t-sub">最后：${esc(STAGE_NAME[t.last.stage] || t.last.stage)}</div>
+        </td>
+        <td class="right"><button type="button" class="mini-btn">在画布查看</button></td>
+      </tr>`;
+  }).join('') || '<tr><td colspan="4"><span class="muted">还没有任务</span></td></tr>';
+
+  el('taskBody').querySelectorAll('.task-row').forEach(tr => {
+    tr.onclick = () => selectTaskOnCanvas(tr.dataset.task, true);
+  });
+  highlightTaskRow();
+}
+
+function highlightTaskRow(){
+  document.querySelectorAll('.task-row').forEach(tr => {
+    const on = tr.dataset.task === state.taskId;
+    tr.style.background = on ? 'rgba(76,201,240,.08)' : '';
+  });
+}
+
+function selectTaskOnCanvas(taskId, scroll){
+  state.taskId = taskId;
+  el('taskSelect').value = taskId;
+  renderFlow();
+  highlightTaskRow();
+  if (scroll) {
+    const p = el('flowPanel');
+    if (p && typeof p.scrollIntoView === 'function') p.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+}
+
+function filteredRuns(){
+  return RUNS.filter(r => {
     if (state.filter === 'final' && !r.isFinal) return false;
-    if (state.q){
+    if (state.filter === 'unrated' && hasStars(r)) return false;
+    if (state.filter === 'fail' && r.gate !== 'FAIL') return false;
+    if (state.q) {
       const q = state.q.toLowerCase();
-      const body = ARTIFACTS[r.path] || '';
-      const hay = `${r.taskId} ${r.agent} ${r.stage} ${r.note||''} ${body}`.toLowerCase();
+      const sName = STAGE_NAME[r.stage] || r.stage;
+      const hay = `${r.taskId} ${sName} ${r.stage} ${r.note || ''} ${ARTIFACTS[r.path] || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
-  }).sort((a,b)=>b.id-a.id);
+  }).sort((a,b) => b.id - a.id);
 }
 
-function renderTable(){
-  const rows = filtered();
-  el('runBody').innerHTML = rows.map(r=>`
-    <tr data-id="${r.id}">
-      <td><span class="muted">${r.id}</span></td>
-      <td><span>${esc(r.ts.slice(5,16))}</span></td>
-      <td><span>${esc(r.taskId)}</span></td>
-      <td><span>${esc(STAGE_NAME[r.stage]||r.stage)}</span></td>
-      <td><span class="muted">${esc(r.agent)}</span></td>
-      <td><span class="muted">${esc((r.model||'').replace('local/',''))}</span></td>
-      <td><span>${r.seconds}s</span></td>
-      <td><span>${r.bytes}</span></td>
-      <td><span class="badge ${r.gate==='PASS'?'pass':r.gate==='FAIL'?'fail':'na'}">${esc(r.gate||'—')}</span></td>
-      <td>${r.isFinal?'<span class="badge pass">最终</span>':'<span class="badge na">历史</span>'}</td>
-      <td>${r.risks>0?`<span class="badge fail">${r.risks}</span>`:'<span class="muted">0</span>'}</td>
-      <td>${stars(r.stars)}</td>
-    </tr>`).join('') || `<tr><td colspan="12"><span class="muted">没有符合条件的记录</span></td></tr>`;
-  [...el('runBody').querySelectorAll('tr[data-id]')].forEach(tr=>{
+function renderRunTable(){
+  const rows = filteredRuns();
+  el('runBody').innerHTML = rows.map(r => `
+    <tr class="clickable run-row" data-id="${r.id}">
+      <td class="muted">${esc(fmtTime(r.ts))}</td>
+      <td><div class="ellipsis" title="${esc(r.taskId)}">${esc(r.taskId)}</div></td>
+      <td><div>${esc(STAGE_NAME[r.stage] || r.stage)}</div><div class="t-sub">#${r.id}${r.isFinal ? '' : ' · 历史版'}</div></td>
+      <td><span class="badge ${r.gate === 'PASS' ? 'pass' : r.gate === 'FAIL' ? 'fail' : 'na'}">${esc(r.gate || '—')}</span></td>
+      <td>${starText(r.stars)}</td>
+      <td class="right"><button type="button" class="mini-btn">查看</button></td>
+    </tr>`).join('') || '<tr><td colspan="6"><span class="muted">没有符合条件的记录</span></td></tr>';
+  el('runBody').querySelectorAll('.run-row').forEach(tr => {
     tr.onclick = () => openDrawer(Number(tr.dataset.id));
   });
 }
 
-function renderCounts(){
-  el('c-all').textContent = RUNS.length;
-  el('c-final').textContent = RUNS.filter(r=>r.isFinal).length;
-  el('c-unrated').textContent = RUNS.filter(r=>r.stars===null||r.stars===undefined).length;
-  el('c-bad').textContent = RUNS.filter(r=>r.stars!==null&&r.stars!==undefined&&r.stars<3).length;
-  el('c-gatefail').textContent = RUNS.filter(r=>r.gate==='FAIL').length;
+function renderSummary(){
+  const rated = RUNS.filter(hasStars);
+  const pass = RUNS.filter(r => r.gate === 'PASS').length;
+  const a = avg(rated.map(r => Number(r.stars)));
+  el('summaryLine').textContent = `累计 ${RUNS.length} 次运行 · 过闸 ${pass}/${RUNS.length} · 已评 ${rated.length} 条${a !== null ? '（均分 ' + a.toFixed(1) + '★）' : ''}`;
 }
 
-/* ===== 队列 ===== */
-function renderQueue(){
-  const un = RUNS.filter(r=>r.stars===null||r.stars===undefined).sort((a,b)=>b.id-a.id);
-  el('queue').innerHTML = un.map(r=>`
-    <div class="queue-item">
-      <div>
-        <div class="t">#${r.id} · ${esc(STAGE_NAME[r.stage]||r.stage)} <span class="muted">· ${esc(r.taskId)}</span></div>
-        <div class="s">闸门 ${esc(r.gate||'—')} · 风险 ${r.risks} · ${r.seconds}s</div>
-      </div>
-      <button class="mini-btn" data-copy="pwsh -File 'scripts\\rate-run.ps1' -Action rate -Id ${r.id} -Stars 3">复制评分命令</button>
-    </div>`).join('') || '<span class="muted">全部已评，干净</span>';
+function setView(v){
+  state.view = v;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+  el('viewTasks').classList.toggle('hidden', v !== 'tasks');
+  el('viewRuns').classList.toggle('hidden', v !== 'runs');
 }
 
-function renderBad(){
-  const bad = RUNS.filter(r=>r.stars!==null&&r.stars!==undefined&&r.stars<3);
-  el('badList').innerHTML = bad.map(r=>`
-    <div class="bad-item">
-      <div class="t">${stars(r.stars)} <span>${esc(STAGE_NAME[r.stage]||r.stage)}</span> <span class="muted">· #${r.id}</span></div>
-      <div class="note">${esc(r.note||'无备注')}</div>
-    </div>`).join('') || '<span class="muted">没有低于 3 星的产出</span>';
+/* ===== 4. 折叠区内容（默认收起，不占首屏） ===== */
+function renderFolds(){
+  // 提醒队列只统计“最终版”，避免把已被取代的历史重跑算成待办
+  const finals = RUNS.filter(r => r.isFinal).sort((a,b) => b.id - a.id);
+  const un = finals.filter(r => !hasStars(r));
+  const bad = finals.filter(r => hasStars(r) && Number(r.stars) < 3);
+  el('todoSummary').textContent = un.length || bad.length
+    ? `最终版待评分 ${un.length} 条 · 低分参考 ${bad.length} 条（展开处理）`
+    : '最终版全部已评分，无低分待整改项';
+  el('queue').innerHTML = un.map(r => `
+    <div class="mini-item">
+      <span>#${r.id} ${esc(STAGE_NAME[r.stage] || r.stage)} · <span class="muted">${esc(r.taskId)}</span></span>
+      <button type="button" class="mini-btn" data-copy="pwsh -File 'scripts\\rate-run.ps1' -Action rate -Id ${r.id} -Stars 3">复制评分命令</button>
+    </div>`).join('') || '<span class="muted">最终版全部已评分</span>';
+  el('badList').innerHTML = bad.map(r => `
+    <div class="mini-item">
+      <span>${starText(r.stars)} #${r.id} ${esc(STAGE_NAME[r.stage] || r.stage)} <span class="muted" title="${esc(r.note || '')}">${esc((r.note || '').slice(0, 22))}</span></span>
+      <button type="button" class="mini-btn" data-id="${r.id}">查看</button>
+    </div>`).join('') || '<span class="muted">最终版没有低于 3 星的记录</span>';
+  el('badList').querySelectorAll('button[data-id]').forEach(b => { b.onclick = () => openDrawer(Number(b.dataset.id)); });
+
+  // 运行环境明细（沿用原有字段，折叠展示）
+  const s = META.system || {};
+  const age = typeof s.backupAgeHours === 'number' ? s.backupAgeHours : null;
+  const secAge = typeof s.secondaryAgeHours === 'number' ? s.secondaryAgeHours : null;
+  const secMax = typeof s.secondaryMaxAgeHours === 'number' ? s.secondaryMaxAgeHours : 24;
+  const secOk = !!(s.secondaryDir && s.secondaryAvailable && secAge !== null && secAge <= secMax);
+  const secTitle = !s.secondaryDir ? '未配置' : (s.secondaryAvailable ? (secAge === null ? '无记录' : `${secAge} 小时前`) : '未接入');
+  const gwOk = !!(s.gatewayLive && s.gatewayTaskState === 'Running');
+  const cards = [
+    { k:`${s.drive || '项目'} 盘`, v:s.driveHealth || '未知', f:`剩余 ${s.driveFreeGB ?? '—'} GB`, cls:(s.driveHealth === 'Healthy' ? 'ok' : 'warn') },
+    { k:'Gateway 托管', v:s.gatewayLive ? (gwOk ? '计划任务托管中' : '运行(非托管)') : '未运行', f:`OpenClaw Gateway 任务: ${s.gatewayTaskState || '未知'}`, cls:(gwOk ? 'ok' : 'warn') },
+    { k:'主备份', v:(age === null ? '无记录' : `${age} 小时前`), f:(s.backupAt || 'backup.log 未找到'), cls:(age !== null && age <= 8 ? 'ok' : 'warn') },
+    { k:'备份校验', v:(s.verifyOk ? 'SHA256 通过' : '未通过'), f:`${s.verifySummary || '—'}${s.verifyAt ? ' · ' + s.verifyAt : ''}`, cls:(s.verifyOk ? 'ok' : 'warn') },
+    { k:'离盘备份', v:secTitle, f:s.secondaryDir || '未配置 backup.secondaryDir', cls:(secOk ? 'ok' : 'warn') },
+    { k:'FFmpeg', v:(s.ffmpeg ? '可用' : '缺失'), f:'媒体渲染工具', cls:(s.ffmpeg ? 'ok' : 'warn') },
+    { k:'Git 提交', v:(s.gitCommit || '—'), f:'本地构建版本', cls:'ok' }
+  ];
+  el('envGrid').innerHTML = cards.map(c => `
+    <div class="env-card ${c.cls}"><div class="k">${esc(c.k)}</div><div class="v" title="${esc(c.v)}">${esc(c.v)}</div><div class="f">${esc(c.f)}</div></div>`).join('');
+
+  const m = META.media;
+  el('mediaHint').textContent = m ? `${m.taskId} · ${m.updatedAt}` : '';
+  if (!m) {
+    el('mediaGrid').innerHTML = '<span class="muted">暂无媒体产物</span>';
+  } else {
+    const mc = [
+      { k:'旁白分镜', v:`${m.voiceSeconds || 0}s · ${m.voiceFps || '—'}fps`, f:`${m.voiceMB || 0} MB`, cls:(m.voiceSeconds > 0 ? 'ok' : 'warn') },
+      { k:'静音分镜', v:`${m.silentSeconds || 0}s · ${m.silentFps || '—'}fps`, f:`${m.silentMB || 0} MB`, cls:(m.silentSeconds > 0 ? 'ok' : 'warn') },
+      { k:'封面 / 字幕', v:'1080×1920', f:`封面 ${m.coverKB || 0} KB · 字幕 ${m.srtKB || 0} KB`, cls:((m.coverKB > 0 && m.srtKB > 0) ? 'ok' : 'warn') },
+      { k:'发布包', v:`${m.packageMB || 0} MB`, f:'视频 + 封面 + SRT + 清单', cls:(m.packageMB > 0 ? 'ok' : 'warn') }
+    ];
+    el('mediaGrid').innerHTML = mc.map(c => `
+      <div class="env-card ${c.cls}"><div class="k">${esc(c.k)}</div><div class="v">${esc(c.v)}</div><div class="f">${esc(c.f)}</div></div>`).join('');
+  }
+
+  el('team').innerHTML = (META.team || []).map(t => `<span class="member"><b>${esc(t.role)}</b> ${esc(t.id)}</span>`).join('');
+
+  const envNotes = [];
+  if (s.secondaryDir && !s.secondaryAvailable) envNotes.push('副盘未挂载');
+  el('envSummary').textContent = envNotes.length
+    ? `项目盘 ${s.driveHealth || '未知'} · ${envNotes.join(' · ')}（展开查看全部）`
+    : `项目盘 ${s.driveHealth || '正常'} · 备份与媒体明细（展开查看）`;
+  bindCopy();
 }
 
-/* ===== 团队 ===== */
-function renderTeam(){
-  el('team').innerHTML = META.team.map(t=>`<span class="member"><b>${esc(t.role)}</b> ${esc(t.id)}</span>`).join('');
-}
-
-/* ===== 抽屉 ===== */
+/* ===== 详情抽屉（保留全部技术字段，按需查看） ===== */
 function openDrawer(id){
-  const r = RUNS.find(x=>x.id===id);
+  const r = RUNS.find(x => x.id === id);
   if (!r) return;
-  state.current = r;
-  el('dTitle').textContent = `#${r.id} ${STAGE_NAME[r.stage]||r.stage}`;
-  el('dSub').textContent = `${r.taskId} · ${r.agent} · ${r.ts}`;
-  const text = ARTIFACTS[r.path] || '（没有找到这份产出的正文）';
+  el('dTitle').textContent = `${STAGE_NAME[r.stage] || r.stage} · #${r.id}`;
+  el('dSub').textContent = `${r.taskId} · ${r.ts}`;
+  const text = ARTIFACTS[r.path] || '（未找到这份产出的正文快照，可打开本地文件查看）';
   el('dBody').innerHTML = `
     <div class="kv">
-      <span class="k">模型</span><span>${esc(r.model)}</span>
-      <span class="k">耗时</span><span>${r.seconds}s</span>
-      <span class="k">闸门</span><span class="badge ${r.gate==='PASS'?'pass':'fail'}">${esc(r.gate||'—')}</span>
-      <span class="k">版本</span><span>${r.isFinal?'<span class="badge pass">最终版</span>':'<span class="badge na">历史版本</span>'}</span>
-      <span class="k">风险命中</span><span>${r.risks}</span>
-      <span class="k">人工评分</span><span>${stars(r.stars)} ${esc(r.note||'')}</span>
+      <span class="k">闸门</span><span><span class="badge ${r.gate === 'PASS' ? 'pass' : r.gate === 'FAIL' ? 'fail' : 'na'}">${esc(r.gate || '—')}</span> ${r.isFinal ? '<span class="badge pass">最终版</span>' : '<span class="badge na">历史版</span>'}</span>
+      <span class="k">评分</span><span>${starText(r.stars)} ${esc(r.note || '')}</span>
+      <span class="k">执行者</span><span>${esc(r.agent)}（${esc(String(r.model || '').replace('local/', ''))}）</span>
+      <span class="k">耗时/体积</span><span>${r.seconds}s · ${r.bytes} B · 风险命中 ${r.risks}</span>
     </div>
     <div class="copy-row">
-      <button class="mini-btn" data-copy="pwsh -File 'scripts\\rate-run.ps1' -Action rate -Id ${r.id} -Stars 4 -Note &quot;可用&quot;">复制 4★ 评分命令</button>
-      <button class="mini-btn" data-copy="${esc(r.path)}">复制文件路径</button>
+      <button type="button" class="mini-btn" data-copy="pwsh -File 'scripts\\rate-run.ps1' -Action rate -Id ${r.id} -Stars 4 -Note &quot;可用&quot;">复制 4★ 评分命令</button>
+      <button type="button" class="mini-btn" data-copy="${esc(r.path)}">复制文件路径</button>
     </div>
     <pre>${esc(text)}</pre>`;
   el('drawer').classList.add('open');
-  el('drawer').setAttribute('aria-hidden','false');
+  el('drawer').setAttribute('aria-hidden', 'false');
   bindCopy();
 }
 
 function closeDrawer(){
   el('drawer').classList.remove('open');
-  el('drawer').setAttribute('aria-hidden','true');
+  el('drawer').setAttribute('aria-hidden', 'true');
 }
 
 function bindCopy(){
-  document.querySelectorAll('[data-copy]').forEach(btn=>{
+  document.querySelectorAll('[data-copy]').forEach(btn => {
     btn.onclick = async () => {
       const v = btn.dataset.copy;
-      try { await navigator.clipboard.writeText(v); btn.textContent = '已复制'; }
-      catch { btn.textContent = '复制失败'; }
-      setTimeout(()=>{ btn.textContent = v.includes('rate-run') ? '复制评分命令' : '复制文件路径'; }, 1200);
+      const orig = btn.textContent;
+      try {
+        if (!navigator.clipboard) throw new Error('no clipboard');
+        await navigator.clipboard.writeText(v);
+        btn.textContent = '已复制';
+      } catch { btn.textContent = '复制失败'; }
+      setTimeout(() => { btn.textContent = orig; }, 1200);
     };
   });
-}
-
-/* ===== 任务视图 ===== */
-function renderTasks(){
-  const groups = {};
-  RUNS.forEach(r => { (groups[r.taskId] = groups[r.taskId] || []).push(r); });
-  const tasks = Object.keys(groups).sort((a,b)=>{
-    const ma = Math.max(...groups[a].map(r=>r.id));
-    const mb = Math.max(...groups[b].map(r=>r.id));
-    return mb - ma;
-  });
-  el('viewTasks').innerHTML = tasks.map(tid=>{
-    const rs = groups[tid];
-    const steps = STAGES.map(([k,name])=>{
-      const hit = rs.filter(r=>r.stage===k);
-      if (!hit.length) return `<span class="step none"><span class="k">${name}</span><span class="v">未跑</span></span>`;
-      const last = hit.sort((a,b)=>b.id-a.id)[0];
-      const cls = last.gate==='PASS' ? 'pass' : last.gate==='FAIL' ? 'fail' : '';
-      const score = last.stars!==null && last.stars!==undefined ? ` · ${last.stars}★` : '';
-      return `<span class="step ${cls}"><span class="k">${name}</span><span class="v">${last.gate||'—'}${score}</span></span>`;
-    }).join('');
-    const scored = rs.filter(r=>r.stars!==null && r.stars!==undefined);
-    const avgS = avg(scored.map(r=>r.stars));
-    return `
-      <div class="task-card">
-        <div class="task-top">
-          <span class="tid">${esc(tid)}</span>
-          <span class="meta">${rs.length} 段 · ${rs.filter(r=>r.gate==='PASS').length} 段过闸门 · ${scored.length?avgS.toFixed(1)+'★ 均分':'未评分'}</span>
-        </div>
-        <div class="pipeline">${steps}</div>
-      </div>`;
-  }).join('') || '<span class="muted">还没有任务</span>';
-}
-
-/* ===== Agent 排行 ===== */
-function renderAgents(){
-  const list = META.team.map(t=>{
-    const rs = RUNS.filter(r=>r.agent===t.id || (t.id==='main' && r.agent==='main'));
-    if (!rs.length) return { role:t.role, id:t.id, n:0, a:null, pass:0, secs:0 };
-    const scored = rs.filter(r=>r.stars!==null && r.stars!==undefined);
-    return {
-      role:t.role, id:t.id, n:rs.length,
-      a: scored.length ? avg(scored.map(r=>r.stars)) : null,
-      pass: rs.filter(r=>r.gate==='PASS').length,
-      secs: Math.round(avg(rs.map(r=>r.seconds)) || 0)
-    };
-  }).sort((x,y)=>(y.a??-1)-(x.a??-1) || y.n-x.n);
-
-  el('viewAgents').innerHTML = list.map(x=>`
-    <div class="agent-row">
-      <span class="an">${esc(x.role)} <span class="muted">${esc(x.id)}</span></span>
-      <span class="track"><span class="fill" style="width:${x.a!==null ? Math.max(x.a/5*100,4) : 0}%"></span></span>
-      <span class="num">${x.a!==null ? x.a.toFixed(1)+'★' : '未评'}</span>
-      <span class="num">${x.pass}/${x.n} · ${x.secs}s</span>
-    </div>`).join('');
-}
-
-/* ===== 视图切换 ===== */
-function setView(v){
-  state.view = v;
-  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.view===v));
-  el('viewRuns').classList.toggle('hidden', v!=='runs');
-  el('viewTasks').classList.toggle('hidden', v!=='tasks');
-  el('viewAgents').classList.toggle('hidden', v!=='agents');
-  el('runFilters').style.display = (v==='runs') ? '' : 'none';
-}
-
-/* ===== 运行环境 ===== */
-function renderEnv(){
-  const grid = el('envGrid');
-  if (!grid) return;
-  const s = META.system || {};
-  const age = (typeof s.backupAgeHours === 'number') ? s.backupAgeHours : null;
-  const secAge = (typeof s.secondaryAgeHours === 'number') ? s.secondaryAgeHours : null;
-  const secMax = (typeof s.secondaryMaxAgeHours === 'number') ? s.secondaryMaxAgeHours : 24;
-  const secOk = !!(s.secondaryDir && s.secondaryAvailable && secAge !== null && secAge <= secMax);
-  const drive = s.drive || '项目盘';
-  const secTitle = !s.secondaryDir ? '未配置' : (s.secondaryAvailable ? (secAge === null ? '无记录' : `${secAge} 小时前`) : '未接入');
-  const secFoot = !s.secondaryDir ? 'backup.secondaryDir 为空' : (s.secondaryAvailable ? `${s.secondaryDir}${s.secondaryAt ? ' · ' + s.secondaryAt : ''}` : `未接入 ${s.secondaryDir}`);
-  const gwOk = !!(s.gatewayLive && s.gatewayTaskState === 'Running');
-  const gwVal = s.gatewayLive ? (gwOk ? '计划任务托管中' : '运行(非任务托管)') : '未运行';
-  const gwFoot = `OpenClaw Gateway 任务: ${s.gatewayTaskState || '未知'}`;
-  const cards = [
-    { k:`${drive} 盘`, v:s.driveHealth || '未知', f:`剩余 ${s.driveFreeGB ?? '—'} GB`, cls:(s.driveHealth === 'Healthy' ? 'ok' : 'warn') },
-    { k:'Gateway 托管', v:gwVal, f:gwFoot, cls:(gwOk ? 'ok' : 'warn') },
-    { k:'主备份', v:(age === null ? '无记录' : `${age} 小时前`), f:(s.backupAt || 'backup.log 未找到'), cls:(age !== null && age <= 8 ? 'ok' : 'warn') },
-    { k:'备份校验', v:(s.verifyOk ? 'SHA256 通过' : '未通过'), f:`${s.verifySummary || '—'}${s.verifyAt ? ' · ' + s.verifyAt : ''}`, cls:(s.verifyOk ? 'ok' : 'warn') },
-    { k:'离盘备份', v:secTitle, f:secFoot, cls:(secOk ? 'ok' : 'warn') },
-    { k:'FFmpeg', v:(s.ffmpeg ? '可用' : '缺失'), f:(s.ffmpegPath || 'ffmpeg'), cls:(s.ffmpeg ? 'ok' : 'warn') },
-    { k:'Git 远端', v:(s.gitCommit || '—'), f:(s.gitRemote || '未配置 origin'), cls:(s.gitRemote ? 'ok' : 'warn') }
-  ];
-  grid.innerHTML = cards.map(c => `
-    <div class="env-card ${c.cls}">
-      <div class="k">${esc(c.k)}</div>
-      <div class="v" title="${esc(c.v)}">${esc(c.v)}</div>
-      <div class="f" title="${esc(c.f)}">${esc(c.f)}</div>
-    </div>`).join('');
-}
-
-/* ===== 媒体与发布 ===== */
-function renderMedia(){
-  const grid = el('mediaGrid');
-  const hint = el('mediaHint');
-  if (!grid) return;
-  const m = META.media || null;
-  if (!m) {
-    if (hint) hint.textContent = '暂无媒体产物';
-    grid.innerHTML = `<div class="env-card warn"><div class="k">媒体链</div><div class="v">无产物</div><div class="f">跑一次 06 后这里会显示</div></div>`;
-    return;
-  }
-  if (hint) hint.textContent = `最近任务：${m.taskId} · ${m.updatedAt}`;
-  const cards = [
-    { k:'旁白分镜', v:`${m.voiceSeconds || 0}s · ${m.voiceFps || '—'}fps`, f:`${m.voiceMB || 0} MB · 06-storyboard-voice.mp4`, cls:(m.voiceSeconds > 0 ? 'ok' : 'warn') },
-    { k:'静音分镜', v:`${m.silentSeconds || 0}s · ${m.silentFps || '—'}fps`, f:`${m.silentMB || 0} MB · 06-storyboard.mp4`, cls:(m.silentSeconds > 0 ? 'ok' : 'warn') },
-    { k:'封面 / 字幕', v:'1080×1920', f:`封面 ${m.coverKB || 0} KB · 字幕 ${m.srtKB || 0} KB`, cls:((m.coverKB > 0 && m.srtKB > 0) ? 'ok' : 'warn') },
-    { k:'发布包', v:`${m.packageMB || 0} MB`, f:'video + cover + SRT + manifest', cls:(m.packageMB > 0 ? 'ok' : 'warn') }
-  ];
-  grid.innerHTML = cards.map(c => `
-    <div class="env-card ${c.cls}">
-      <div class="k">${esc(c.k)}</div>
-      <div class="v" title="${esc(c.v)}">${esc(c.v)}</div>
-      <div class="f" title="${esc(c.f)}">${esc(c.f)}</div>
-    </div>`).join('');
 }
 
 /* ===== 初始化 ===== */
 function init(){
-  el('genAt').textContent = '生成于 ' + META.generatedAt;
-  el('footNote').textContent = META.footnote;
-  renderKpis(); renderStages(); renderDonut(); renderCounts(); renderTable(); renderQueue(); renderBad(); renderTeam();
-  renderTasks(); renderAgents(); renderEnv(); renderMedia();
-  setView('runs');
+  el('footNote').textContent = META.footnote || '';
+  // 默认选中有成片产物的真实任务；没有媒体任务时选最近运行的任务
+  const preferred = (META.media && TASKS.find(t => t.id === META.media.taskId)) ? META.media.taskId : (TASKS[0] && TASKS[0].id);
+  state.taskId = preferred;
 
-  const stageSel = el('stageSel');
-  STAGES.forEach(([k,n])=>{
-    if (RUNS.some(r=>r.stage===k)) stageSel.insertAdjacentHTML('beforeend', `<option value="${k}">${n}</option>`);
-  });
+  renderStatus();
+  renderTaskOptions();
+  renderFlow();
+  renderTaskRows();
+  renderRunTable();
+  renderSummary();
+  renderFolds();
+  setView('tasks');
 
-  document.querySelectorAll('.chip').forEach(chip=>{
+  document.querySelectorAll('.tab').forEach(t => { t.onclick = () => setView(t.dataset.view); });
+  document.querySelectorAll('.chip').forEach(chip => {
     chip.onclick = () => {
-      document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       state.filter = chip.dataset.filter;
-      renderTable();
+      renderRunTable();
     };
   });
-  stageSel.onchange = () => { state.stage = stageSel.value; renderTable(); };
-  el('search').oninput = (e) => { state.q = e.target.value.trim(); renderTable(); };
-  document.querySelectorAll('.tab').forEach(t=>{ t.onclick = () => setView(t.dataset.view); });
+  el('search').oninput = (e) => { state.q = e.target.value.trim(); renderRunTable(); };
   el('dClose').onclick = closeDrawer;
-  el('drawer').onclick = (e)=>{ if(e.target.id==='drawer') closeDrawer(); };
-  document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeDrawer(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
   bindCopy();
 }
 init();
