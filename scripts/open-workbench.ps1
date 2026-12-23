@@ -62,6 +62,10 @@ $ollamaOk = Test-Url $ollamaUrl 3
 Write-Host ("Gateway: {0}   Ollama: {1}" -f $(if ($gatewayOk) { 'live' } else { 'down' }), $(if ($ollamaOk) { 'ready' } else { 'down' }))
 
 if (-not $NoOpen) {
-    Start-Process $dashboardUrl
+    if (-not [string]::IsNullOrWhiteSpace($dashboardUrl)) {
+        Start-Process $dashboardUrl
+    } else {
+        Write-Host 'urls.dashboard 未配置：可在不入库的 config/fde.local.json 中设置看板 URL，或直接打开 dashboard\index.html'
+    }
 }
 if ($gatewayOk -and $ollamaOk) { exit 0 } else { exit 1 }

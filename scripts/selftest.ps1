@@ -6,6 +6,7 @@ param([switch]$SkipRuntime)
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'fde-env.ps1')
 $pass = 0; $fail = 0
 
 function Ok([string]$m) { Write-Host ("  [ ok ] " + $m) -ForegroundColor Green; $script:pass++ }
@@ -37,6 +38,8 @@ else {
             $r = $line | ConvertFrom-Json
             foreach ($f in 'id','ts','taskId','stage','gate') { if (-not $r.PSObject.Properties[$f]) { $bad++ } }
             if ([int]$r.id -le $lastId) { $bad++ }
+            # 账本 path 不应残留未展开的环境变量占位符（历史测试目录可能已清理，文件存在性由 verify-acceptance 对验收记录校验）
+            if ($r.path -and ($r.path -match '%[A-Za-z_]+%')) { $bad++ }
             $lastId = [int]$r.id
         } catch { $bad++ }
     }

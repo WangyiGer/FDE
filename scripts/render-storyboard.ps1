@@ -1,7 +1,7 @@
 # render-storyboard.ps1 — 用 04 分镜表生成 06 分镜动画预览片（1080x1920 MP4）
 #
 # 用法：
-#   pwsh -File "D:\WangyiGer\FDE\scripts\render-storyboard.ps1" -TaskDir "D:\WangyiGer\FDE\tasks\<任务号>"
+#   pwsh -File ".\scripts\render-storyboard.ps1" -TaskDir ".\tasks\<任务号>"
 #   pwsh -File "...\render-storyboard.ps1" -TaskDir ... -Output ...\06-storyboard.mp4 -KeepFrames
 #
 # 说明：

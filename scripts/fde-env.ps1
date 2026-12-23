@@ -50,6 +50,20 @@ function Get-FdeConfig {
     return $script:FdeConfigCache
 }
 
+# 解析账本（runs.jsonl）中的产物路径：支持仓库相对路径（tasks/...）、%ENV% 占位、本机绝对路径，以及历史账本中的外部绝对路径。
+# 当记录中的绝对路径在本机不存在时，自动取其 tasks\ 之后的相对部分拼回当前仓库根，保证跨机器克隆/迁移后仍能定位文件。
+function Resolve-FdeRunPath([string]$Path) {
+    if (-not $Path) { return $Path }
+    $p = [Environment]::ExpandEnvironmentVariables($Path)
+    if (Test-Path -LiteralPath $p) { return (Resolve-Path -LiteralPath $p).ProviderPath }
+    if ($p -match '(?i)(tasks[\\/][^\\/]+[\\/].+)$') {
+        $rel = $Matches[1] -replace '/', '\'
+        return Join-Path $script:FdeRoot $rel
+    }
+    if ([IO.Path]::IsPathRooted($p)) { return $p }
+    return (Join-Path $script:FdeRoot ($p -replace '/', '\'))
+}
+
 # 解析外部工具路径：-PreferPath 时 PATH 优先（git），否则先用配置路径（ffmpeg）
 function Resolve-FdeTool([string]$Name, [switch]$PreferPath) {
     $cfg = Get-FdeConfig

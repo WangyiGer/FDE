@@ -448,7 +448,7 @@ function renderQueue(){
         <div class="t">#${r.id} · ${esc(STAGE_NAME[r.stage]||r.stage)} <span class="muted">· ${esc(r.taskId)}</span></div>
         <div class="s">闸门 ${esc(r.gate||'—')} · 风险 ${r.risks} · ${r.seconds}s</div>
       </div>
-      <button class="mini-btn" data-copy="pwsh -File 'D:\\FDE-data\\root\\scripts\\rate-run.ps1' -Action rate -Id ${r.id} -Stars 3">复制评分命令</button>
+      <button class="mini-btn" data-copy="pwsh -File 'scripts\\rate-run.ps1' -Action rate -Id ${r.id} -Stars 3">复制评分命令</button>
     </div>`).join('') || '<span class="muted">全部已评，干净</span>';
 }
 
@@ -484,7 +484,7 @@ function openDrawer(id){
       <span class="k">人工评分</span><span>${stars(r.stars)} ${esc(r.note||'')}</span>
     </div>
     <div class="copy-row">
-      <button class="mini-btn" data-copy="pwsh -File 'D:\\FDE-data\\root\\scripts\\rate-run.ps1' -Action rate -Id ${r.id} -Stars 4 -Note &quot;可用&quot;">复制 4★ 评分命令</button>
+      <button class="mini-btn" data-copy="pwsh -File 'scripts\\rate-run.ps1' -Action rate -Id ${r.id} -Stars 4 -Note &quot;可用&quot;">复制 4★ 评分命令</button>
       <button class="mini-btn" data-copy="${esc(r.path)}">复制文件路径</button>
     </div>
     <pre>${esc(text)}</pre>`;

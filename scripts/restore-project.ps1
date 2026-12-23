@@ -1,5 +1,5 @@
 # restore-project.ps1 — 从 D 盘备份恢复一份项目到指定目录
-# 用法： pwsh -NoProfile -File .\scripts\restore-project.ps1 -Target D:\FDE-data\restore-test
+# 用法： pwsh -NoProfile -File .\scripts\restore-project.ps1 -Target %USERPROFILE%\FDE-data\restore-test
 # 选项： -Force 覆盖非空目标；-DryRun 只打印计划；-SkipVerify 跳过恢复前校验；-RunSelftest 恢复后跑一次静态自检
 # 注意： 恢复出来的项目只用于验收/回滚演练；正式切回前还要改 openclaw.json 的 workspace 路径
 

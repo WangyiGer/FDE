@@ -79,7 +79,8 @@ foreach ($s in $stageNames) {
     $final = @($cand | Where-Object { $_.note -notmatch '被 #\d+ 取代' } | Sort-Object id | Select-Object -Last 1)
     if (-not $final) { Check "$s 有最终记录" $false '账本没有该阶段记录'; continue }
     $r = $final[0]
-    $pathOk = (Test-Path $r.path)
+    $resolvedP = Resolve-FdeRunPath $r.path
+    $pathOk = ($resolvedP -and (Test-Path -LiteralPath $resolvedP))
     Check "$s 最终记录 #$($r.id)" ($pathOk -and $r.gate -eq 'PASS' -and [int]$r.stars -ge 3) ("gate=$($r.gate), stars=$($r.stars), path=$($r.path)")
 }
 

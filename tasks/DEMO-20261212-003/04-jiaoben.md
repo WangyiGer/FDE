@@ -8,7 +8,7 @@ First, I need to check what's available in the workspace. The user's project con
 
 Wait, the user mentioned "选定 V1 方案", which means they've already chosen V1 as the plan. But I don't have the actual V1 plan details here. Hmm. The problem is that the user expects me to output the script, but without knowing what the V1 plan is, I might be guessing. However, the instructions say that the AI should follow the user's request without inventing paths. Since the user says they've selected V1, maybe in the context of this project, V1 is a predefined scheme.
 
-Looking at the workspace files, the user has a project called ai-jiaoben. The D:\FDE-data\root\workspace-ai-jiaoben directory contains the necessary files. But I don't have the actual content of the V1 plan here. The user might have provided the V1 plan in a previous step, but in this context, it's not present.
+Looking at the workspace files, the user has a project called ai-jiaoben. The %USERPROFILE%\FDE-data\root\workspace-ai-jiaoben directory contains the necessary files. But I don't have the actual content of the V1 plan here. The user might have provided the V1 plan in a previous step, but in this context, it's not present.
 
 Wait, the user's message says: "选定 V1 方案" which translates to "selected V1 scheme". So they've already chosen V1, but the actual content of V1 isn't specified here. Since this is a demo task, maybe V1 is a standard template for the project. But without knowing the specifics, I need to create a generic script that fits the requirements.
 

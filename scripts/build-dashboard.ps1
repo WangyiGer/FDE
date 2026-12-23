@@ -1,6 +1,6 @@
 # build-dashboard.ps1 — 把运行记录和产出正文灌进模板，生成单文件看板
-# 用法： pwsh -File "D:\WangyiGer\FDE\scripts\build-dashboard.ps1"
-# 产物： D:\WangyiGer\FDE\dashboard\index.html（file:// 直接双击可用，不依赖 fetch）
+# 用法： pwsh -File ".\scripts\build-dashboard.ps1"
+# 产物： .\dashboard\index.html（file:// 直接双击可用，不依赖 fetch）
 
 param(
     [string]$Root = ''
@@ -46,8 +46,9 @@ $artifacts = [ordered]@{}
 foreach ($r in $runs) {
     $p = $r.path
     if (-not $p -or $artifacts.Contains($p)) { continue }
-    if (Test-Path -LiteralPath $p) {
-        $raw = Get-Content -LiteralPath $p -Raw -ErrorAction SilentlyContinue
+    $fullP = Resolve-FdeRunPath $p
+    if ($fullP -and (Test-Path -LiteralPath $fullP)) {
+        $raw = Get-Content -LiteralPath $fullP -Raw -ErrorAction SilentlyContinue
         if ($null -eq $raw) { continue }
         if ($raw.Length -gt 6000) { $raw = $raw.Substring(0, 6000) + "`n…（已截断）" }
         $artifacts[$p] = $raw

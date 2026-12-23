@@ -101,21 +101,29 @@ WScript.Quit rc
 "@
 $legacyGateway = [System.IO.File]::ReadAllText((Join-Path $launcherDir 'gateway.vbs'), [System.Text.Encoding]::UTF8)
 
-Write-VbsAscii 'D:\develop\fde-watchdog.vbs' $legacyWatchdog
-Write-VbsAscii 'D:\develop\fde-backup.vbs' $legacyBackup
-Write-VbsAscii 'D:\develop\fde-gateway.vbs' $legacyGateway
+# 仅在本机历史上使用过 D:\develop 兼容目录时才同步旧入口（其他机器不创建外来目录）
+if (Test-Path -LiteralPath 'D:\develop') {
+    Write-VbsAscii 'D:\develop\fde-watchdog.vbs' $legacyWatchdog
+    Write-VbsAscii 'D:\develop\fde-backup.vbs' $legacyBackup
+    Write-VbsAscii 'D:\develop\fde-gateway.vbs' $legacyGateway
+}
 
 Write-Host "== 3. OpenClaw Gateway 官方计划任务 =="
 $gwTask = Get-FdeGatewayTask
 if (-not $gwTask) {
     Write-Host "  OpenClaw Gateway 缺失，调用官方 openclaw gateway install --force ..."
     $nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
-    if (-not $nodeExe) { $nodeExe = 'D:\develop\Node.js\node.exe' }
-    $entry = [string]$cfg.launchers.openclawEntry
-    if (-not $entry) { $entry = 'C:\OpenClawApp\dist\index.js' }
-    if (-not $DryRun) {
-        $out = & cmd.exe /d /c "`"$nodeExe`" `"$entry`" gateway install --force --json 2>&1"
-        $out | Out-String | Write-Host
+    if (-not $nodeExe -and (Test-Path -LiteralPath 'D:\develop\Node.js\node.exe')) { $nodeExe = 'D:\develop\Node.js\node.exe' }
+    if (-not $nodeExe -and (Test-Path -LiteralPath 'C:\Program Files\nodejs\node.exe')) { $nodeExe = 'C:\Program Files\nodejs\node.exe' }
+    $entryCandidates = @([string]$cfg.launchers.openclawEntry, 'C:\OpenClawApp\dist\index.js', (Join-Path $env:APPDATA 'npm\node_modules\openclaw\dist\index.js'))
+    $entry = $entryCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    if (-not $nodeExe -or -not $entry) {
+        Write-Host "  [FAIL] 未找到 node.exe 或 openclaw dist/index.js（可通过 config/fde.local.json 的 launchers.openclawEntry 指定）"
+        $script:failed++
+    } elseif (-not $DryRun) {
+        $cmdLine = "`"$nodeExe`" `"$entry`" gateway install --force --json > `"$env:TEMP\fde-gw-install.log`" 2>&1"
+        & cmd.exe /d /c $cmdLine
+        Get-Content -LiteralPath "$env:TEMP\fde-gw-install.log" -ErrorAction SilentlyContinue | Out-String | Write-Host
         $gwTask = Get-FdeGatewayTask
     }
 }

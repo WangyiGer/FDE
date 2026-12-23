@@ -23,6 +23,17 @@ function Add-RunRecord {
     $records = Get-RunRecords
     $nextId = 1
     if ($records.Count -gt 0) { $nextId = ([int]($records | Measure-Object -Property id -Maximum).Maximum) + 1 }
+    # 项目根内的产物统一存仓库相对路径（如 tasks/<id>/02-wenan.md），避免把本机绝对路径写进入库账本
+    $storedPath = $Path
+    if ($Path) {
+        try {
+            $fullP = [IO.Path]::GetFullPath($Path)
+            $rootFull = [IO.Path]::GetFullPath($script:ProjectRoot).TrimEnd('\') + '\'
+            if ($fullP.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)) {
+                $storedPath = ([IO.Path]::GetRelativePath($script:ProjectRoot, $fullP) -replace '\\', '/')
+            }
+        } catch { }
+    }
     $rec = [ordered]@{
         id       = $nextId
         ts       = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
@@ -34,7 +45,7 @@ function Add-RunRecord {
         bytes    = $Bytes
         risks    = $Risks
         gate     = $Gate
-        path     = $Path
+        path     = $storedPath
         stars    = $null
         note     = ''
         ratedAt  = $null
