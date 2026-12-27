@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FDE 数字员工短视频流水线 — 架构与多 Agent 联调讲解</title>
+<style>
+:root{
+  --bg:#0B1220; --bg2:#0E1728; --panel:#111D33; --panel2:#16253F; --panel3:#1C2E4D;
+  --border:#253957; --border2:#345078;
+  --gold:#F5C451; --cyan:#4CC9F0; --blue:#60A5FA; --green:#34D399; --red:#F87171; --amber:#FBBF24;
+  --text:#EDF3FC; --muted:#98AECB; --dim:#6C82A3;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html{font-size:15px;scroll-behavior:smooth;scroll-padding-top:78px}
+body.big{font-size:17.5px}
+body{
+  margin:0;color:var(--text);background:radial-gradient(1200px 600px at 85% -10%,rgba(76,201,240,.12),transparent 60%),radial-gradient(900px 500px at 0% 0%,rgba(245,196,81,.10),transparent 55%),var(--bg);
+  font-family:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,-apple-system,sans-serif;line-height:1.65;
+}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+code,pre,.mono{font-family:Consolas,"JetBrains Mono","Courier New",monospace}
+.topbar{
+  position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:10px 28px;background:rgba(11,18,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.05rem;letter-spacing:.3px}
+.brand .dot{width:12px;height:12px;border-radius:50%;background:var(--gold);box-shadow:0 0 12px rgba(245,196,81,.7)}
+.brand small{font-weight:500;color:var(--muted);font-size:.78rem}
+.navlinks{display:flex;gap:6px;flex-wrap:wrap}
+.navlinks a{padding:6px 12px;border-radius:999px;color:var(--muted);font-size:.88rem;border:1px solid transparent;transition:.15s}
+.navlinks a:hover{color:var(--text);background:var(--panel2);border-color:var(--border)}
+.top-actions{display:flex;align-items:center;gap:10px}
+.pill-live{font-size:.78rem;color:var(--green);background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);padding:4px 10px;border-radius:999px;white-space:nowrap}
+.btn-big{background:linear-gradient(135deg,var(--gold),#ffda7a);color:#111B2E;border:none;padding:8px 14px;border-radius:10px;font-weight:800;font-size:.88rem;box-shadow:0 4px 14px rgba(245,196,81,.22)}
+.btn-big.active{background:var(--cyan);box-shadow:0 0 0 3px rgba(76,201,240,.25)}
+.wrap{max-width:1320px;margin:0 auto;padding:0 26px}
+section{padding:38px 0 16px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.sec-title{font-size:1.55rem;font-weight:800;margin:0;display:flex;align-items:center;gap:10px}
+.sec-title .num{font-size:.85rem;background:var(--panel3);color:var(--gold);border:1px solid var(--border2);padding:2px 9px;border-radius:8px}
+.sec-sub{color:var(--muted);font-size:.95rem;margin:4px 0 0}
+.card{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 10px 30px rgba(0,0,0,.22)}
+
+/* Hero */
+.hero{padding-top:34px}
+.hero-grid{display:grid;grid-template-columns:1fr 1.25fr;gap:22px;align-items:stretch}
+.hero-left{padding:30px 28px;display:flex;flex-direction:column;justify-content:center}
+.hero-kicker{color:var(--gold);font-weight:700;font-size:.88rem;letter-spacing:1px;margin-bottom:10px}
+.hero h1{font-size:2.15rem;line-height:1.28;margin:0 0 14px;font-weight:900;letter-spacing:-.5px}
+.hero h1 em{font-style:normal;color:var(--gold)}
+.hero-lead{color:#C6D6EE;font-size:1.05rem;margin:0 0 20px}
+.stat-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.stat-pill{flex:1;min-width:130px;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:12px;padding:10px 14px}
+.stat-pill b{display:block;font-size:1.35rem;color:var(--gold);line-height:1.2}
+.stat-pill span{font-size:.8rem;color:var(--muted)}
+.hero-cta{display:flex;gap:10px;flex-wrap:wrap}
+.btn-primary{background:var(--cyan);color:#08111F;font-weight:800;border:none;padding:10px 18px;border-radius:10px;font-size:.92rem}
+.btn-ghost{background:transparent;color:var(--text);border:1px solid var(--border2);padding:10px 16px;border-radius:10px;font-size:.92rem;font-weight:600}
+.btn-ghost:hover{background:var(--panel2)}
+.ba-card{padding:20px;display:flex;flex-direction:column;gap:14px}
+.ba-label{font-size:.8rem;color:var(--muted);font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.ba-input{background:rgba(255,255,255,.025);border:1px dashed var(--border2);border-radius:12px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ba-input blockquote{margin:0;color:#DDE8F8;font-size:.93rem;flex:1;min-width:230px}
+.ba-meta{font-size:.78rem;color:var(--muted);text-align:right}
+.ba-meta b{color:var(--gold)}
+.ba-arrow{text-align:center;color:var(--cyan);font-weight:700;font-size:.86rem;letter-spacing:1px}
+.ba-output{display:grid;grid-template-columns:170px 1fr;gap:16px;align-items:start}
+.cover-frame{background:#000;border:1px solid var(--border2);border-radius:10px;overflow:hidden;position:relative}
+.cover-frame img{display:block;width:100%;height:auto;aspect-ratio:9/16;object-fit:cover}
+.cover-tag{position:absolute;left:6px;bottom:6px;background:rgba(11,18,32,.88);color:var(--gold);font-size:.68rem;padding:2px 7px;border-radius:6px;font-weight:700}
+.out-right{display:flex;flex-direction:column;gap:10px}
+.video-box{background:#000;border:1px solid var(--border2);border-radius:10px;overflow:hidden;position:relative}
+.video-box video{display:block;width:100%;max-height:300px;background:#000}
+.zip-box{background:rgba(245,196,81,.06);border:1px solid rgba(245,196,81,.28);border-radius:10px;padding:10px 12px}
+.zip-title{font-size:.86rem;font-weight:800;color:var(--gold);margin-bottom:6px;display:flex;justify-content:space-between}
+.zip-files{display:flex;flex-wrap:wrap;gap:5px}
+.zchip{font-size:.72rem;background:rgba(255,255,255,.06);border:1px solid var(--border);padding:2px 7px;border-radius:6px;color:#D7E4F6}
+
+/* Architecture */
+.arch-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:20px;align-items:start}
+.layer-stack{display:flex;flex-direction:column;gap:10px;position:relative}
+.layer-card{display:grid;grid-template-columns:48px 1fr auto;align-items:center;gap:12px;padding:14px 16px;text-align:left;background:var(--panel);border:1px solid var(--border);border-radius:12px;color:var(--text);transition:.15s}
+.layer-card:hover{border-color:var(--border2);background:var(--panel2)}
+.layer-card.active{border-color:var(--gold);background:linear-gradient(90deg,rgba(245,196,81,.13),var(--panel2));box-shadow:0 0 0 1px var(--gold) inset}
+.floor-badge{width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.05rem;background:var(--panel3);color:var(--gold);border:1px solid var(--border2)}
+.lc-title{font-weight:800;font-size:1.02rem}
+.lc-desc{font-size:.84rem;color:var(--muted);margin-top:2px}
+.lc-tags{display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+.tag{font-size:.72rem;padding:2px 8px;border-radius:6px;background:rgba(76,201,240,.09);color:var(--cyan);border:1px solid rgba(76,201,240,.2);white-space:nowrap}
+.layer-arrow{text-align:center;color:var(--dim);line-height:1;font-size:.8rem;margin:-4px 0}
+.arch-detail{padding:24px;position:sticky;top:76px}
+.arch-detail h3{margin:0 0 6px;font-size:1.3rem}
+.analogy{background:rgba(245,196,81,.09);border-left:4px solid var(--gold);padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:.95rem;color:#F8E6BE}
+.arch-list{margin:10px 0;padding-left:18px}
+.arch-list li{margin:6px 0;color:#D5E2F5;font-size:.92rem}
+.arch-list code{background:rgba(255,255,255,.07);padding:1px 6px;border-radius:5px;font-size:.84rem;color:var(--cyan)}
+.recover-box{margin-top:14px;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.25);border-radius:10px;padding:10px 14px;font-size:.88rem;color:#B8F3DC}
+
+/* Agents */
+.director-card{padding:20px 24px;margin-bottom:26px;border-color:rgba(245,196,81,.4);background:linear-gradient(90deg,rgba(245,196,81,.1),var(--panel) 45%);position:relative}
+.dir-top{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.dir-title{font-size:1.25rem;font-weight:900;display:flex;align-items:center;gap:10px}
+.st-flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;font-size:.78rem}
+.st-node{background:var(--panel3);border:1px solid var(--border2);padding:3px 9px;border-radius:999px;color:#D8E5F8}
+.st-sep{color:var(--dim)}
+.agent-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;position:relative}
+.agent-card{padding:16px;text-align:left;background:var(--panel);border:1px solid var(--border);border-radius:12px;color:var(--text);display:flex;flex-direction:column;gap:8px;transition:.15s}
+.agent-card:hover{transform:translateY(-2px);border-color:var(--cyan);background:var(--panel2)}
+.agent-card.active{border-color:var(--gold);box-shadow:0 0 0 2px rgba(245,196,81,.35)}
+.agent-card.paused{border-style:dashed;opacity:.8;background:rgba(17,29,51,.55)}
+.agent-card.paused:hover{transform:none;border-color:var(--muted)}
+.ag-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.ag-name{font-weight:800;font-size:1.04rem}
+.badge{font-size:.7rem;padding:2px 8px;border-radius:999px;font-weight:700;white-space:nowrap}
+.b-model{background:rgba(96,165,250,.14);color:#93C5FD;border:1px solid rgba(96,165,250,.3)}
+.b-script{background:rgba(52,211,153,.12);color:#6EE7B7;border:1px solid rgba(52,211,153,.3)}
+.b-pause{background:rgba(152,174,203,.12);color:#B4C5DC;border:1px solid rgba(152,174,203,.25)}
+.b-pass{background:rgba(52,211,153,.15);color:#34D399;border:1px solid rgba(52,211,153,.35)}
+.b-fail{background:rgba(248,113,113,.15);color:#F87171;border:1px solid rgba(248,113,113,.4)}
+.b-wait{background:rgba(152,174,203,.1);color:#A5B7D0;border:1px solid rgba(152,174,203,.2)}
+.ag-id{font-size:.78rem;color:var(--cyan);font-family:Consolas,monospace}
+.ag-desc{font-size:.86rem;color:#C9D7EC;line-height:1.55;min-height:2.6em}
+.ag-io{font-size:.75rem;color:var(--muted);border-top:1px dashed var(--border);padding-top:8px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.ag-more{color:var(--gold);font-weight:700;font-size:.78rem}
+.agent-detail{margin-top:18px;padding:24px}
+.ad-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.mini-panel{background:rgba(255,255,255,.025);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.mini-panel h4{margin:0 0 8px;font-size:.96rem;color:var(--gold)}
+.mini-panel ul{margin:6px 0;padding-left:18px;font-size:.88rem;color:#D5E2F5}
+.mini-panel li{margin:4px 0}
+.md-preview{max-height:360px;overflow:auto;background:#0A1120;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:.86rem}
+.md-preview.expanded{max-height:none}
+.md-title{font-weight:900;font-size:1rem;color:#fff;margin-bottom:8px}
+.md-h{font-weight:800;color:var(--gold);margin:10px 0 5px;font-size:.92rem}
+.md-quote{border-left:3px solid var(--cyan);padding:3px 10px;color:#BFD2EE;margin:6px 0;background:rgba(76,201,240,.05);border-radius:0 6px 6px 0}
+.md-p{margin:5px 0;color:#D7E3F4}
+.md-preview ul{margin:4px 0;padding-left:18px}
+.md-preview table{border-collapse:collapse;width:100%;margin:8px 0;font-size:.78rem;display:block;overflow-x:auto}
+.md-preview th,.md-preview td{border:1px solid var(--border2);padding:5px 7px;text-align:left;vertical-align:top}
+.md-preview th{background:rgba(245,196,81,.12);color:var(--gold);white-space:nowrap}
+.md-preview td{color:#D5E2F5}
+
+/* Pipeline */
+.principles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.principle{padding:12px 14px;background:var(--panel);border:1px solid var(--border);border-radius:12px}
+.principle b{display:block;font-size:.92rem;margin-bottom:3px;color:#fff}
+.principle span{font-size:.8rem;color:var(--muted)}
+.scenario-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.sc-btn{background:var(--panel);color:var(--text);border:1px solid var(--border2);padding:9px 15px;border-radius:10px;font-weight:700;font-size:.88rem}
+.sc-btn.active{background:linear-gradient(135deg,rgba(245,196,81,.22),rgba(245,196,81,.08));border-color:var(--gold);color:var(--gold)}
+.sc-note{font-size:.84rem;color:var(--muted);margin-left:auto}
+.pipe-wrap{padding:18px 16px;overflow-x:auto}
+.pipe-branches{display:flex;justify-content:space-between;margin-bottom:10px;min-width:1080px;padding:0 4px}
+.branch-node{padding:8px 12px;border-radius:10px;font-size:.78rem;border:1px dashed var(--border2);color:var(--muted);background:rgba(255,255,255,.02);text-align:left}
+.branch-node.active{border-color:var(--gold);color:var(--gold)}
+.branch-node b{color:#C5D5EC}
+.pipe-chain{display:flex;align-items:stretch;gap:0;min-width:1080px}
+.node-col{display:flex;flex-direction:column;flex:1;min-width:0}
+.pipe-node{
+  flex:1;text-align:left;background:var(--panel2);border:1.5px solid var(--border2);border-radius:12px;color:var(--text);
+  padding:11px 11px 10px;display:flex;flex-direction:column;gap:8px;transition:.15s;position:relative;
+}
+.pipe-node:hover{border-color:var(--cyan);transform:translateY(-2px)}
+.pipe-node.selected{border-color:var(--gold);box-shadow:0 0 0 3px rgba(245,196,81,.22),0 10px 24px rgba(0,0,0,.3);background:#182A49}
+.pipe-node.focus-fail{border-color:var(--red);box-shadow:0 0 0 3px rgba(248,113,113,.22),0 0 26px rgba(248,113,113,.18);animation:pulseRed 2s infinite}
+.pipe-node.inactive{opacity:.48;border-style:dashed;background:rgba(22,37,63,.4)}
+.pipe-node.inactive:hover{opacity:.8}
+@keyframes pulseRed{0%,100%{box-shadow:0 0 0 3px rgba(248,113,113,.2)}50%{box-shadow:0 0 0 6px rgba(248,113,113,.36)}}
+.np-head{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.np-title{font-weight:800;font-size:.9rem;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-agent{font-size:.72rem;color:var(--cyan);font-family:Consolas,monospace;display:flex;justify-content:space-between}
+.np-art{flex:1;background:rgba(8,14,26,.65);border:1px solid rgba(255,255,255,.06);border-radius:9px;padding:8px;font-size:.72rem;min-height:104px;display:flex;flex-direction:column;justify-content:center}
+.tiny-table{width:100%;border-collapse:collapse;font-size:.68rem}
+.tiny-table td,.tiny-table th{border:1px solid rgba(255,255,255,.1);padding:2px 4px;text-align:left;white-space:nowrap}
+.tiny-table th{color:var(--gold);background:rgba(245,196,81,.08)}
+.hook-quote{font-size:.74rem;color:#EAF3FF;border-left:2px solid var(--gold);padding-left:7px;line-height:1.45}
+.mini-cover{background:#0B1220;border:1px solid rgba(245,196,81,.4);border-radius:7px;padding:8px 7px;text-align:center;position:relative}
+.mini-cover .mc-bar{width:28px;height:3px;background:var(--gold);margin:0 auto 6px;border-radius:2px}
+.mini-cover .mc-main{color:var(--gold);font-weight:900;font-size:.82rem;line-height:1.25}
+.mini-cover .mc-sub{color:#DCE8FA;font-size:.66rem;margin-top:5px}
+.mini-video{background:linear-gradient(135deg,#1B3156,#0B1220);border:1px solid rgba(76,201,240,.3);border-radius:7px;padding:10px 6px;text-align:center}
+.mini-play{width:28px;height:28px;border-radius:50%;background:rgba(76,201,240,.2);border:1px solid var(--cyan);color:var(--cyan);display:flex;align-items:center;justify-content:center;margin:0 auto 5px;font-size:.7rem}
+.np-foot{font-size:.7rem;color:var(--muted);display:flex;justify-content:space-between;gap:4px}
+.conn{display:flex;align-items:center;justify-content:center;width:24px;min-width:24px;color:var(--green);font-weight:900;font-size:1.2rem}
+.conn.dim{color:var(--dim)}
+.qc-bar{min-width:1080px;margin-top:14px}
+.qc-svg-wrap{background:rgba(248,113,113,.04);border:1px dashed rgba(248,113,113,.32);border-radius:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.qc-text{font-size:.82rem;color:#FCD5D5}
+.qc-text b{color:var(--red)}
+.ret-line{display:flex;align-items:center;gap:10px;color:var(--amber);font-size:.78rem;font-weight:700}
+.inspector{margin-top:18px}
+.insp-head{padding:16px 22px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.insp-title{font-size:1.22rem;font-weight:900;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.insp-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:16px}
+.insp-card{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.insp-card h4{margin:0 0 10px;font-size:.96rem;color:var(--cyan);display:flex;justify-content:space-between;align-items:center}
+.io-chip{display:inline-block;background:rgba(76,201,240,.12);color:var(--cyan);border:1px solid rgba(76,201,240,.3);padding:3px 9px;border-radius:7px;font-size:.8rem;margin:2px 4px 2px 0;font-family:Consolas,monospace;cursor:pointer}
+.io-chip:hover{background:rgba(76,201,240,.25)}
+pre.cmd-box{margin:0 0 8px;background:#080E1B;border:1px solid var(--border2);color:#B9E3FF;padding:11px 12px;border-radius:9px;font-size:.78rem;white-space:pre-wrap;word-break:break-all;line-height:1.5}
+.btn-copy{background:rgba(76,201,240,.14);color:var(--cyan);border:1px solid rgba(76,201,240,.35);padding:4px 10px;border-radius:7px;font-size:.76rem;font-weight:700}
+.btn-copy:hover{background:rgba(76,201,240,.25)}
+.gate-list{display:flex;flex-direction:column;gap:4px;font-size:.82rem;margin-bottom:10px}
+.gline{font-family:Consolas,"Microsoft YaHei",monospace;font-size:.8rem;padding:3px 8px;border-radius:5px}
+.gline.ok{background:rgba(52,211,153,.08);color:#86EFAC}
+.gline.fail{background:rgba(248,113,113,.14);color:#FCA5A5;font-weight:700}
+details.fold{margin-top:10px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.015);overflow:hidden}
+details.fold summary{cursor:pointer;padding:9px 13px;font-weight:700;font-size:.85rem;color:#E6CF9A;list-style:none}
+details.fold summary::-webkit-details-marker{display:none}
+details.fold summary::before{content:"▸ ";color:var(--gold)}
+details.fold[open] summary::before{content:"▾ "}
+.fold-body{padding:4px 13px 12px;font-size:.83rem}
+.hist-item{padding:8px 10px;border-left:3px solid var(--border2);margin:6px 0;background:rgba(255,255,255,.02);border-radius:0 8px 8px 0}
+.hist-item.h-fail{border-left-color:var(--red)}
+.hist-item.h-pass{border-left-color:var(--green)}
+.hist-meta{font-size:.75rem;color:var(--muted);margin-bottom:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hist-note{color:#E1ECFC}
+
+/* Script & FAQ */
+.script-timeline{display:flex;flex-direction:column;gap:10px}
+.script-row{display:grid;grid-template-columns:110px 1.1fr 1.6fr;gap:14px;padding:12px 16px;align-items:center}
+.st-time{font-weight:900;color:var(--gold);font-size:1rem;font-family:Consolas,monospace}
+.st-act{font-weight:700;font-size:.92rem;color:#fff}
+.st-say{font-size:.88rem;color:#C9D8EE}
+.cmd-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:14px}
+.cmd-item{background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:11px 14px}
+.cmd-label{font-size:.83rem;font-weight:700;color:var(--gold);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cmd-text{font-family:Consolas,monospace;font-size:.78rem;color:#C5E6FF;word-break:break-all}
+details.faq{background:var(--panel);border:1px solid var(--border);border-radius:10px;margin-top:9px;overflow:hidden}
+details.faq summary{padding:12px 16px;font-weight:700;cursor:pointer;font-size:.93rem}
+details.faq .faq-a{padding:0 16px 14px;color:#CBD9EE;font-size:.9rem}
+.footer{margin:36px 0 28px;text-align:center;color:var(--dim);font-size:.82rem}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--green);color:#07130D;font-weight:800;padding:10px 22px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.4);transition:.25s;z-index:99;opacity:0}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.flash{animation:flashRing 1.8s ease}
+@keyframes flashRing{0%,100%{box-shadow:none}25%,65%{box-shadow:0 0 0 6px rgba(245,196,81,.7)}}
+@media(max-width:1080px){
+  .hero-grid,.arch-grid{grid-template-columns:1fr}
+  .agent-grid{grid-template-columns:repeat(2,1fr)}
+  .principles{grid-template-columns:repeat(2,1fr)}
+  .insp-grid,.ad-grid,.cmd-grid{grid-template-columns:1fr}
+  .script-row{grid-template-columns:1fr;gap:4px}
+  .arch-detail{position:static}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="dot"></span> FDE 数字员工短视频流水线 <small>· 架构与多 Agent 联调讲解（离线演示版）</small></div>
+  <nav class="navlinks">
+    <a href="#sec-purpose">① 项目目的</a>
+    <a href="#sec-arch">② 整体架构</a>
+    <a href="#sec-agents">③ 9 个员工</a>
+    <a href="#sec-pipeline">④ 联调流水线</a>
+    <a href="#sec-script">⑤ 演示小抄</a>
+  </nav>
+  <div class="top-actions">
+    <span class="pill-live">● 断网也能讲</span>
+    <button class="btn-big" id="btnBig" type="button" data-action="toggle-big">🔍 投屏大字模式</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- 1. 项目目的 -->
+  <section class="hero" id="sec-purpose">
+    <div class="hero-grid">
+      <div class="card hero-left">
+        <div class="hero-kicker">ONE SENTENCE · 一句话讲明白</div>
+        <h1>把一篇爆款文案，交给 <em>9 个数字员工</em>接力做成短视频素材包</h1>
+        <p class="hero-lead">这是一家完全开在你自己电脑里的“AI 短视频小传媒公司”。模型跑在本机显卡上，<b>不花云端 API 费、素材不出电脑</b>；不拉群瞎聊，靠文件交接、双重机器质检和人工把关把活干稳。</p>
+        <div class="stat-row">
+          <div class="stat-pill"><b>0 元</b><span>云端大模型 API 调用费</span></div>
+          <div class="stat-pill"><b>1 + 8</b><span>1 位总监 + 8 个专职岗位</span></div>
+          <div class="stat-pill"><b>约 20 秒</b><span>现场出封面与中文旁白成片</span></div>
+        </div>
+        <div class="hero-cta">
+          <button class="btn-primary" type="button" data-action="play-hero-video">▶ 直接看 48 秒带旁白成片</button>
+          <a class="btn-ghost" href="#sec-pipeline" style="display:inline-flex;align-items:center">看 Agent 怎么配合 →</a>
+        </div>
+      </div>
+
+      <div class="card ba-card">
+        <div>
+          <div class="ba-label">输入 INPUT · 抖音爆款原视频口播稿（本地 ASR 转写，未改写）</div>
+          <div class="ba-input" style="margin-top:8px">
+            <blockquote>“月薪三万的 FDE 岗位，腾讯竟然免费培训教你入行，到底是图个啥？……”</blockquote>
+            <div class="ba-meta">原片 <b>104.6 秒</b> · <b>1768</b> 赞 / <b>38</b> 评<br>文件：<code>input.md</code>（2092 字节）</div>
+          </div>
+        </div>
+        <div class="ba-arrow">▼ 经过 拆解 → 策划 → 分镜 → 封面 → 剪辑 → 发布计划 六道接力 ▼</div>
+        <div>
+          <div class="ba-label">输出 OUTPUT · 真实正式任务 FDE-REAL-20261212-002 的产物（非摆拍样例）</div>
+          <div class="ba-output" style="margin-top:8px">
+            <div>
+              <div class="cover-frame" id="heroCoverBox">
+                <img id="heroCover" src="tasks/FDE-REAL-20261212-002/05-cover.png" alt="真实任务生成的 1080×1920 封面图 05-cover.png">
+                <span class="cover-tag">05-cover.png · 真实封面</span>
+              </div>
+              <div style="font-size:.74rem;color:var(--muted);text-align:center;margin-top:5px">1080×1920 · 品牌金配色</div>
+            </div>
+            <div class="out-right">
+              <div class="video-box">
+                <video id="heroVideo" controls preload="metadata" src="tasks/FDE-REAL-20261212-002/06-storyboard-voice.mp4"></video>
+              </div>
+              <div style="font-size:.78rem;color:var(--muted)"><b style="color:var(--cyan)">06-storyboard-voice.mp4</b> · 47.97 秒竖屏分镜动画 · 含中文人声旁白音轨（离线合成）</div>
+              <div class="zip-box">
+                <div class="zip-title"><span>📦 FDE_FDE-REAL-20261212-002_publish.zip</span><span>1.14 MB</span></div>
+                <div class="zip-files">
+                  <span class="zchip">video.mp4 旁白成片</span>
+                  <span class="zchip">cover.png 封面</span>
+                  <span class="zchip">subtitles.srt 字幕</span>
+                  <span class="zchip">发布计划.md</span>
+                  <span class="zchip">发布说明.txt</span>
+                  <span class="zchip">manifest.json</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 整体架构 -->
+  <section id="sec-arch">
+    <div class="sec-head">
+      <div>
+        <h2 class="sec-title"><span class="num">02</span> 整体架构：一栋 5 层楼的“短视频工厂”</h2>
+        <p class="sec-sub">点击任意一层，右边看这一层管什么、装了哪些真实组件、出问题怎么自动兜底。</p>
+      </div>
+    </div>
+    <div class="arch-grid">
+      <div class="layer-stack" id="layerStack"></div>
+      <div class="card arch-detail" id="archDetail"></div>
+    </div>
+  </section>
+
+  <!-- 3. 9 个员工 -->
+  <section id="sec-agents">
+    <div class="sec-head">
+      <div>
+        <h2 class="sec-title"><span class="num">03</span> 9 个数字员工：1 个总监 + 8 个专职岗位</h2>
+        <p class="sec-sub">每人都有自己独立的工位文件夹（<code>workspace-工号/</code>）和一本《员工手册》（<code>AGENTS.md</code>）。点击卡片看他的职责、铁律与真实产出。</p>
+      </div>
+    </div>
+    <div class="card director-card" id="directorCard" data-action="select-agent" data-agent="main" role="button" tabindex="0" style="cursor:pointer">
+      <div class="dir-top">
+        <div style="flex:1;min-width:280px">
+          <div class="dir-title">👔 main · AI 运营总监 <span class="badge b-model">对话式派活 · 不写正文</span></div>
+          <p style="margin:8px 0 0;color:#D6E3F5;font-size:.94rem">像车间主任：接到你的需求后建任务编号、按依赖顺序派活给下面 8 个岗位、盯进度、登记状态；不合格沿用原编号退回原负责人重做。<b style="color:var(--gold)">三条铁律：不替人做终审、不存平台密码、不擅自对外发布。</b></p>
+          <div class="st-flow">
+            <span style="color:var(--muted)">他登记的 7 种任务状态：</span>
+            <span class="st-node">待分派</span><span class="st-sep">→</span><span class="st-node">处理中</span><span class="st-sep">→</span><span class="st-node">待人工确认</span><span class="st-sep">→</span><span class="st-node">待发布批准</span><span class="st-sep">→</span><span class="st-node" style="color:var(--green)">已完成</span>
+            <span class="st-node" style="color:var(--red)">已退回</span><span class="st-node" style="color:var(--muted)">已暂停</span>
+          </div>
+        </div>
+        <button class="btn-ghost" type="button" data-action="select-agent" data-agent="main">看他的调度规则 →</button>
+      </div>
+    </div>
+    <div class="agent-grid" id="agentGrid"></div>
+    <div class="card agent-detail" id="agentDetail" style="display:none"></div>
+  </section>
+
+  <!-- 4. 联调流水线 -->
+  <section id="sec-pipeline">
+    <div class="sec-head">
+      <div>
+        <h2 class="sec-title"><span class="num">04</span> Agent 联调是怎么做的？流水线现场解剖</h2>
+        <p class="sec-sub">核心口诀：<b>不拉群聊天、交接写文件、每次新会话、表格做填空、每棒过质检、最后一关人点头。</b> 点击下方任意节点看“谁吃谁的文件 → 怎么调用 → 真实产物 → 真实验收结果”。</p>
+      </div>
+    </div>
+
+    <div class="principles">
+      <div class="principle"><b>📁 交接靠文件，不靠记忆</b><span>上一棒落盘成 <code>02-wenan.md</code>，下一棒原文读取 + 附加原稿 <code>input.md</code>，出错可回查。</span></div>
+      <div class="principle"><b>🪑 每次开新会话防串台</b><span>会话号带时间戳（<code>--session-id task-任务号-阶段-时分秒</code>），防止小模型原样复读上一轮答案。</span></div>
+      <div class="principle"><b>📋 作文题变填空表格</b><span>表头一字不差、行数写死、禁反问用户、禁列 ABC 选项、缺信息老实写“待补”。</span></div>
+      <div class="principle"><b>🛡️ 双机器质检 + 人打分</b><span>结构闸门查格式漏段，合规探针查吹牛编数；PASS 只代表合格，好不好还要人打 1~5 星。</span></div>
+    </div>
+
+    <div class="scenario-bar" id="scenarioBar">
+      <button class="sc-btn active" type="button" data-action="set-scenario" data-scenario="real">① 正式真实成果 · FDE-REAL-20261212-002（全环 PASS）</button>
+      <button class="sc-btn" type="button" data-action="set-scenario" data-scenario="demo">② 试错与打磨实录 · DEMO-20261212-005（多次 FAIL 后收敛）</button>
+      <button class="sc-btn" type="button" data-action="set-scenario" data-scenario="precheck">③ 今晚真机实测拦截 · 424 秒模型产出被判 FAIL</button>
+      <span class="sc-note" id="scenarioNote"></span>
+    </div>
+
+    <div class="card pipe-wrap">
+      <div class="pipe-branches">
+        <div style="display:flex;align-items:center;gap:12px">
+          <button class="branch-node" id="branchCaiji" type="button" data-action="select-stage" data-stage="caiji">
+            <b>01 爆款采集 ai-caiji</b>（可选前置分支，非必经）<br>账本仅跑过 1 次 · 产出 <code>01-caiji.md</code> ↓ 喂给 02（无 01 时 02 直接读原稿）
+          </button>
+          <span style="color:var(--dim);font-size:.8rem">- - - 可选输入虚线 - - -&gt;</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span style="color:var(--dim);font-size:.8rem">&lt;- - - 暂缓虚线（无真实回流数据，主动关闭防编播放量）- - -</span>
+          <button class="branch-node" id="branchBaobiao" type="button" data-action="select-stage" data-stage="baobiao">
+            <b>08 数据复盘 ai-baobiao</b>（按需求暂缓）<br>账本运行 0 次 · 等真实发布数据接入后再开
+          </button>
+        </div>
+      </div>
+      <div class="pipe-chain" id="pipeChain"></div>
+      <div class="qc-bar">
+        <div class="qc-svg-wrap">
+          <div class="qc-text">🛡️ <b>每道工序后必过两道机器关卡</b>：① 合规探针（查假发布 / 查原稿里没有的数字百分比 / 查假文件路径）＋ ② 结构闸门 <code>check-artifact.ps1</code>（查表头、行数、覆盖率、时长、台词数字出处、思维泄漏词）。</div>
+          <div class="ret-line">⟲ 退回自循环：FAIL → 打回本环节重做（报错另存 <code>.failed.md</code>，绝不覆盖旧成品）</div>
+        </div>
+        <svg viewBox="0 0 1100 34" width="100%" height="30" style="display:block;margin-top:4px" aria-hidden="true">
+          <defs>
+            <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#F87171"></path>
+            </marker>
+          </defs>
+          <path id="returnPath" d="M 1045 4 L 1045 22 L 225 22 L 225 6" fill="none" stroke="#F87171" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrRed)">
+            <animate attributeName="stroke-dashoffset" from="24" to="0" dur="1.6s" repeatCount="indefinite"></animate>
+          </path>
+          <text x="550" y="19" text-anchor="middle" fill="#FBBF24" font-size="11" font-weight="700">退回重做回路：不往下游传残次品，沿用原任务编号重跑，新结果作为新记录写入 runs.jsonl 账本</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="card inspector" id="nodeInspector"></div>
+  </section>
+
+  <!-- 5. 演示小抄 -->
+  <section id="sec-script">
+    <div class="sec-head">
+      <div>
+        <h2 class="sec-title"><span class="num">05</span> 明天现场演示小抄（5～6 分钟动线 + 一键复制命令）</h2>
+        <p class="sec-sub">最省心的入口：双击桌面 <b>「FDE 项目演示（一键启动）」</b> 图标（或项目根目录 <code>演示一键启动.cmd</code>），输入数字回车即可。</p>
+      </div>
+      <button class="btn-ghost" type="button" data-action="toggle-all-faq">展开 / 收起常见问题</button>
+    </div>
+
+    <div class="script-timeline">
+      <div class="card script-row"><div class="st-time">0:00–0:45</div><div class="st-act">指本页首屏讲目的（左边原稿 → 右边封面、旁白视频、ZIP）</div><div class="st-say">“这是一家开在我自己电脑里的 AI 短视频团队，给一篇爆款文案，它做出封面、带中文人声旁白的视频和发布压缩包，不花一分钱云端接口费，素材不出电脑。”</div></div>
+      <div class="card script-row"><div class="st-time">0:45–1:45</div><div class="st-act">滚到 ③ 点 ai-wenan 卡片，再点灰掉的 ai-baobiao</div><div class="st-say">“1 个总监管派活，8 个岗位各有一本员工手册。这位数据分析师灰掉是因为还没有真实播放量，硬让它复盘就会编数字，所以我们主动关掉它。”</div></div>
+      <div class="card script-row"><div class="st-time">1:45–2:45</div><div class="st-act">滚到 ② 点运行层/质检层，再到 ④ 点 04 脚本设计节点</div><div class="st-say">“它们不拉群聊天，靠文件交接：剪辑只吃脚本的分镜表，发布只读封面标题。每次派活开新会话防串台，每次交接过双质检。”</div></div>
+      <div class="card script-row" style="border-color:rgba(245,196,81,.5)"><div class="st-time">2:45–4:00</div><div class="st-act">★ 切到「演示控制台」黑色窗口，输 <b>4</b> 回车（约 20 秒）</div><div class="st-say">“现在现场跑：05 封面、06 带中文旁白视频、07 发布压缩包，二十秒内出齐，不污染正式账本！”（自动弹出文件夹后双击 <code>06-storyboard-voice.mp4</code> 播放，记得先开扬声器音量！）</div></div>
+      <div class="card script-row"><div class="st-time">4:00–5:30</div><div class="st-act">回本页点场景 ③（今晚 424 秒实测 FAIL），或切本地离线看板</div><div class="st-say">“今晚我真机跑了一次 4B 模型：424 秒真写出了拆解表，0 处编数据，但原稿 6 段它漏了 2 段——结构闸门当场判 FAIL 拦下！这就是管 AI 和放任 AI 的区别。”</div></div>
+      <div class="card script-row"><div class="st-time">5:30–6:00</div><div class="st-act">（技术观众加菜）控制台输 <b>8</b> 回车</div><div class="st-say">现场运行 <code>verify-acceptance.ps1</code> 33 项自动化验收，屏幕打出全绿“通过 33 项，失败 0 项”。</div></div>
+    </div>
+
+    <div class="cmd-grid">
+      <div class="cmd-item"><div class="cmd-label"><span>双击即用（也可点复制后粘贴）</span><button class="btn-copy" type="button" data-action="copy" data-copy=".\演示一键启动.cmd">复制</button></div><div class="cmd-text">.\演示一键启动.cmd</div></div>
+      <div class="cmd-item"><div class="cmd-label"><span>演示前一键体检（自动拉起总机 + 刷新离线看板）</span><button class="btn-copy" type="button" data-action="copy" data-copy="pwsh -File .\scripts\demo-showcase.ps1 -Action Precheck">复制</button></div><div class="cmd-text">pwsh -File .\scripts\demo-showcase.ps1 -Action Precheck</div></div>
+      <div class="cmd-item"><div class="cmd-label"><span>命令行直接跑：现场秒级带旁白出片（05+06+07）</span><button class="btn-copy" type="button" data-action="copy" data-copy="pwsh -File .\scripts\demo-showcase.ps1 -Action MediaDemo -Narrate">复制</button></div><div class="cmd-text">pwsh -File .\scripts\demo-showcase.ps1 -Action MediaDemo -Narrate</div></div>
+      <div class="cmd-item"><div class="cmd-label"><span>工程质量验收自检（33 项断言）</span><button class="btn-copy" type="button" data-action="copy" data-copy="pwsh -File .\scripts\verify-acceptance.ps1">复制</button></div><div class="cmd-text">pwsh -File .\scripts\verify-acceptance.ps1</div></div>
+      <div class="cmd-item"><div class="cmd-label"><span>真模型单阶段拆解原稿（约 4～7 分钟，不写账本）</span><button class="btn-copy" type="button" data-action="copy" data-copy="pwsh -File .\scripts\run-task.ps1 -TaskId DEMO-LIVE-01 -Stages wenan -InputFile .\tasks\FDE-REAL-20261212-002\input.md -NoLedger -NoWait">复制</button></div><div class="cmd-text">pwsh -File .\scripts\run-task.ps1 -TaskId DEMO-LIVE-01 -Stages wenan -InputFile .\tasks\FDE-REAL-20261212-002\input.md -NoLedger -NoWait</div></div>
+      <div class="cmd-item"><div class="cmd-label"><span>查看整体运行状态与备份健康</span><button class="btn-copy" type="button" data-action="copy" data-copy="pwsh -File .\scripts\status.ps1">复制</button></div><div class="cmd-text">pwsh -File .\scripts\status.ps1</div></div>
+    </div>
+
+    <div style="margin-top:18px" id="faqList">
+      <details class="faq"><summary>问：封面和视频到底是 AI 写的还是死模板？（坦诚回答最加分）</summary><div class="faq-a">创意内容（02 文案拆解、03 内容策划、04 分镜脚本）由本地大模型真写；05 封面文案排版、06 剪辑清单与视频渲染、07 发布格式与打包默认由<b>确定性规则脚本 + ffmpeg / 离线语音合成</b>完成。原因是 4B 小模型在这三步容易编星期、格式漂移或上下文膨胀超时，而排版拼接有标准答案。代码保留了 <code>-FengMainModel</code> / <code>-JianJiModel</code> / <code>-FabuModel</code> 开关可切回模型生成。</div></details>
+      <details class="faq"><summary>问：为什么不用 GPT 等强模型？它会自动发到抖音吗？</summary><div class="faq-a">用本地 4B 模型（<code>qwen3-4b-32k</code>）是为了<b>数据不出本机、零 API 费用、断网可用</b>；代价是速度较慢、创作力有限，所以用“固定表格 + 脚本兜底 + 双重质检 + 人把关”来管。流水线第 7 步只产出发布压缩包，<b>绝不自动登录平台发视频</b>，必须人工批准后手动发布。</div></details>
+      <details class="faq"><summary>问：现场突然断网了，或者模型跑得太慢冷场怎么办？</summary><div class="faq-a">本讲解页（菜单 1）、本地离线运营看板（菜单 2）、现场 20 秒秒级出片（菜单 4）和播放已有旁白成片（菜单 5）<b>全部 100% 断网可用</b>，直接说“给大家展示纯离线模式”即可。现场绝不让观众干等大模型推理（单段约 3～7 分钟），想展示模型真笔迹就打开 <code>tasks/FDE-REAL-20261212-002/02-wenan.md</code> 或看场景 ③ 的今晚真机实测。</div></details>
+      <details class="faq"><summary>问：9 个 Agent 的工位和文件都在哪里？会互相抢显卡吗？</summary><div class="faq-a">所有文件都在本机项目目录下：产物在 <code>tasks/&lt;任务号&gt;/</code>，员工工位在 <code>workspace-&lt;工号&gt;/</code>（含 <code>AGENTS.md</code> 员工手册），总账本在 <code>data/runs.jsonl</code>。流水线是串行接力，同一时刻只有一个阶段调用模型，避免 8GB 显存被多个模型抢占。</div></details>
+    </div>
+  </section>
+
+  <div class="footer">WangyiGer · FDE 数字员工团队 · 本页内嵌文本、封面、视频、耗时、星级与闸门输出均来自项目真实产物文件与 data/runs.jsonl 账本（构建时经 check-artifact.ps1 实跑校验）</div>
+</div>
+
+<div class="toast" id="toast">已复制到剪贴板</div>
+
+<script>
+window.SHOWCASE_DATA = __SHOWCASE_DATA__;
+</script>
+<script>
+(function(){
+  'use strict';
+  var DATA = window.SHOWCASE_DATA;
+  var state = { scenario: 'real', stage: 'wenan', layer: 'run', agent: null };
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  function inlineFmt(s){
+    return esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+  // 轻量安全 Markdown 渲染（先转义 HTML 再转结构）
+  function renderMd(md){
+    var lines = String(md || '').split(/\r?\n/);
+    var out = [], i = 0;
+    while(i < lines.length){
+      var ln = lines[i];
+      if(/^\s*$/.test(ln)){ i++; continue; }
+      if(/^\|/.test(ln.trim())){
+        var tlines = [];
+        while(i < lines.length && /^\|/.test(lines[i].trim())){ tlines.push(lines[i].trim()); i++; }
+        if(tlines.length){
+          var parseRow = function(r){ return r.replace(/^\|/,'').replace(/\|$/,'').split('|').map(function(c){ return c.trim(); }); };
+          var head = parseRow(tlines[0]);
+          var bodyRows = tlines.slice(1).filter(function(r){ return !/^\|[\s:\-|]+\|$/.test(r); }).map(parseRow);
+          out.push('<table><thead><tr>' + head.map(function(h){ return '<th>'+inlineFmt(h)+'</th>'; }).join('') + '</tr></thead><tbody>');
+          bodyRows.forEach(function(r){ out.push('<tr>' + r.map(function(c){ return '<td>'+inlineFmt(c)+'</td>'; }).join('') + '</tr>'); });
+          out.push('</tbody></table>');
+        }
+        continue;
+      }
+      if(/^###\s+/.test(ln)){ out.push('<div class="md-h">'+inlineFmt(ln.replace(/^###\s+/,''))+'</div>'); i++; continue; }
+      if(/^##\s+/.test(ln)){ out.push('<div class="md-h">'+inlineFmt(ln.replace(/^##\s+/,''))+'</div>'); i++; continue; }
+      if(/^#\s+/.test(ln)){ out.push('<div class="md-title">'+inlineFmt(ln.replace(/^#\s+/,''))+'</div>'); i++; continue; }
+      if(/^&gt;|^>/.test(ln)){ out.push('<div class="md-quote">'+inlineFmt(ln.replace(/^>\s?/,''))+'</div>'); i++; continue; }
+      if(/^[-*]\s+/.test(ln.trim())){
+        out.push('<ul>');
+        while(i < lines.length && /^[-*]\s+/.test(lines[i].trim())){ out.push('<li>'+inlineFmt(lines[i].trim().replace(/^[-*]\s+/,''))+'</li>'); i++; }
+        out.push('</ul>'); continue;
+      }
+      out.push('<div class="md-p">'+inlineFmt(ln)+'</div>'); i++;
+    }
+    return out.join('');
+  }
+
+  function showToast(msg){
+    var t = document.getElementById('toast');
+    t.textContent = msg || '已复制到剪贴板';
+    t.classList.add('show');
+    setTimeout(function(){ t.classList.remove('show'); }, 1800);
+  }
+  function copyText(text){
+    var okSync = false;
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position='fixed'; ta.style.opacity='0'; ta.style.top='0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      okSync = !!document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch(e) { okSync = false; }
+    if(okSync){ showToast('已复制：可粘贴到 PowerShell 运行'); return; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ showToast('已复制：可粘贴到 PowerShell 运行'); }, function(){ showToast('复制受限，请手动选中命令复制'); });
+    } else {
+      showToast('复制受限，请手动选中命令复制');
+    }
+  }
+
+  /* ---------- 架构层数据 ---------- */
+  var LAYERS = [
+    { id:'ui', floor:'5F', name:'展示层（门店橱窗）', desc:'你和观众直接看到的地方：运营看板与架构讲解页',
+      analogy:'就像餐厅的明档橱窗和菜单屏：后厨怎么忙不用顾客钻进去看，看大屏就知道每道菜做到哪了。',
+      items:['线上运营看板（联网可看，链接配置在本机 <code>config/fde.local.json</code>）','本地离线运营看板 <code>dashboard/index.html</code>（单文件双击即开，断网可用）','本页架构讲解 <code>项目架构展示.html</code>（内嵌真实产物，投屏大字模式）'],
+      recover:'展示层只是读取账本和任务目录生成静态页面；就算关掉网页，后台流水线照常运行，重新打开或运行 <code>build-dashboard.ps1</code> 刷新即可。'},
+    { id:'qc', floor:'4F', name:'质检层（质检部）', desc:'结构闸门查格式、合规探针查吹牛、人打分把好货',
+      analogy:'工厂流水线下来的零件不能直接就装箱，先过卡尺量尺寸（结构闸门），再过探伤仪查内部裂纹（合规探针），最后班组长抽检打星（人工评分）。',
+      items:['结构闸门 <code>scripts/check-artifact.ps1</code>：逐阶段校验表头、行数、时长、段落覆盖率、思维泄漏词','合规探针 <code>run-task.ps1</code> 内 <code>Test-ArtifactRisk</code>：查假发布、无出处数字百分比、假文件路径（支持中文数字归一与原材料感知）','人工评分 <code>scripts/rate-run.ps1</code>：1～5 星与评语写入 <code>data/runs.jsonl</code>'],
+      recover:'任何一项不合格都会生成 <code>.gate.txt</code> 原因清单并在账本记 <code>gate=FAIL</code>，不会把残次品当合格品流给下游；报错文本单独存为 <code>.failed.md</code>，绝不覆盖上一版合格成品。'},
+    { id:'orch', floor:'3F', name:'编排层（传送带 & 车间主任）', desc:'决定叫谁干、按什么顺序、把谁的文件交给谁',
+      analogy:'两条派活通道并存：一条是自动化传送带（脚本按固定工序一站站传）；一条是请一位车间主任（main）听你的口头吩咐灵活调度。两条通道共用同一批员工和同一套表格格式。',
+      items:['流水线传送带 <code>scripts/run-task.ps1</code>（演示与正式生产主力：顺序固定、超时 890 秒可控、统一清洗与验收）','AI 运营总监 <code>main</code>：调度规则写在他的 <code>workspace-main/AGENTS.md</code> 第 138–203 行，管 7 种任务状态流转','铁律 <code>$house</code>：直接交成品、禁反问、禁列 ABC 选项、不编文件路径、缺信息写“待补”'],
+      recover:'两种模式互不抢活：正式生产用脚本传送带保证稳定可复现；想体验像跟真人经理对话一样派活时找 main。模型超时不死等，跳过当前阶段并保留现场。'},
+    { id:'run', floor:'2F', name:'运行底座层（水电煤 & 发动机）', desc:'OpenClaw 总机 + Ollama 本地模型 + 视频配音工具',
+      analogy:'总机（Gateway）是公司前台交换机，所有对内对外的活都经它转接和登记；发动机（Ollama）就在你自己电脑的显卡里烧柴油发电，不用拉外网电线。',
+      items:['OpenClaw Gateway <code>127.0.0.1:18789</code>：由 Windows 官方计划任务 <code>OpenClaw Gateway</code> 开机托管','Ollama <code>127.0.0.1:11434</code>：本地模型 <code>qwen3-4b-32k</code> 跑在 RTX 5060 8GB 显卡上（主模型约占 5.7GB 显存）','媒体工具：ffmpeg 编码 9:16 MP4、Windows 自带中文语音合成（Microsoft Huihui Desktop）离线配音、System.Drawing 绘制封面'],
+      recover:'<b>5 分钟互斥看门狗 <code>FDE Watchdog</code></b>自动巡检 Gateway，掉线自动救回（历史实测约 76 秒恢复）。注意：严禁手动跑 <code>openclaw gateway stop --force</code>（有连带误杀风险），掉线应通过官方计划任务拉起。'},
+    { id:'store', floor:'1F', name:'存储层（档案柜）', desc:'员工工位、任务档案袋、运行总账本全在本机硬盘',
+      analogy:'每个员工有自己的工位抽屉（工位文件夹），每个客户订单有自己的档案袋（tasks/任务号），公司还有一本谁都不能涂改的流水账（runs.jsonl）。',
+      items:['员工工位：<code>workspace-main</code> 与 <code>workspace-ai-*</code>（各含 <code>AGENTS.md</code>、<code>SOUL.md</code>、<code>IDENTITY.md</code>）','任务档案袋：<code>tasks/&lt;任务号&gt;/01-caiji.md</code> … <code>07-fabu.md</code>，以及封面 PNG、视频 MP4、字幕 SRT、发布 ZIP','运行总账本 <code>data/runs.jsonl</code>（当前 75 条真实记录），备份副本每日自动同步到备份目录'],
+      recover:'所有中间稿永久留痕：同一阶段重跑多次不会互相覆盖旧记录，看板只把“最终有效版”（未被取代的最大编号记录）放在首屏，旧版本折叠可查。'}
+  ];
+
+  function renderLayers(){
+    var stack = document.getElementById('layerStack');
+    stack.innerHTML = LAYERS.map(function(l, idx){
+      return '<button class="layer-card'+(state.layer===l.id?' active':'')+'" type="button" data-action="select-layer" data-layer="'+l.id+'">'
+        + '<div class="floor-badge">'+l.floor+'</div>'
+        + '<div><div class="lc-title">'+esc(l.name)+'</div><div class="lc-desc">'+esc(l.desc)+'</div></div>'
+        + '<div class="lc-tags"><span class="tag">点击解剖</span></div></button>'
+        + (idx < LAYERS.length-1 ? '<div class="layer-arrow">▼</div>' : '');
+    }).join('');
+    var l = LAYERS.find(function(x){ return x.id === state.layer; }) || LAYERS[3];
+    document.getElementById('archDetail').innerHTML = '<h3>'+l.floor+' · '+esc(l.name)+'</h3>'
+      + '<div class="analogy">💡 <b>打比方：</b>'+l.analogy+'</div>'
+      + '<div style="font-weight:700;font-size:.92rem;color:var(--cyan);margin-top:10px">里面装了什么（真实文件与配置）</div>'
+      + '<ul class="arch-list">'+l.items.map(function(it){ return '<li>'+it+'</li>'; }).join('')+'</ul>'
+      + '<div class="recover-box">🛟 <b>出问题怎么办 / 怎么自动恢复：</b>'+l.recover+'</div>';
+  }
+
+  /* ---------- 员工数据 ---------- */
+  var AGENTS = [
+    { id:'main', name:'AI 运营总监', num:'总管', mode:'model', modeLabel:'AI 总监', io:'你的需求 → 任务派活与状态记录',
+      desc:'负责建任务编号、按依赖派活、登记 7 种状态、退回重做与人工卡点汇报，不亲自写稿。',
+      full:'团队的大管家和车间主任。你不用给每个人单独下命令，可以把目标交给 main，由它根据任务编号把活派给采集、文案、策划等岗位，并在需要人确认的地方停下来汇报。',
+      inputs:['你的自然语言需求'], outputs:['任务编号与派活消息', '7 种状态记录'],
+      rules:['按《调度规则》建任务编号，退回时沿用原编号并写清退给谁、哪一版、重交什么','维护 7 种状态：待分派 / 处理中 / 待人工确认 / 已退回 / 待发布批准 / 已完成 / 已暂停','绝不替人做最终审核：涉及发布必须走到「待发布批准」等人点头','绝不存储任何平台的账号密码、Cookie 或密钥','不擅自对外发布，缺信息如实汇报而不是编造完成'],
+      sampleStage:null },
+    { id:'ai-caiji', name:'爆款采集员', num:'01', mode:'model', modeLabel:'AI 模型', stageKey:'caiji', fileName:'01-caiji.md',
+      desc:'把爆款视频文案、链接和公开互动数整理成素材卡，没抓到的数据一律写待采集。',
+      full:'团队的前哨兵。负责收集同赛道的爆款视频素材，把标题、链接、公开点赞评论数和口播稿整理成一张干净的候选清单，交给后面的文案分析师拆解。日常演示为了省时，我们直接把现成原稿放进 input.md 从 02 起跑。',
+      inputs:['原始选题 / 爆款视频素材'], outputs:['01-caiji.md（素材卡）→ 02 文案拆解'],
+      rules:['点赞、评论、完播率等没有真实数据的字段必须写“待采集”，严禁编造数字','用 Markdown 表格整理候选清单，并写清初筛理由','只整理素材，不夸大为“必爆”“官方推荐”'],
+      sampleStage:'caiji', sampleTask:'FDE-20261212-001' },
+    { id:'ai-wenan', name:'文案分析师', num:'02', mode:'model', modeLabel:'AI 模型', stageKey:'wenan', fileName:'02-wenan.md',
+      desc:'把原稿逐段拆开填进 5 列固定表格，标出前 3 秒钩子、作用和情绪风险。',
+      full:'流水线第一棒正式创意工位。把一篇口播稿切成 8～11 段，每一行必须逐字引用原稿原句，判断这段是在抛问题、给结论还是举例子，并写出“钩子判断”和“结构判断”两行结论，给策划师当依据。',
+      inputs:['input.md 原稿（若存在 01 则也读 01）'], outputs:['02-wenan.md → 03 策划 / 04 闸门核对'],
+      rules:['五列表头一字不差：| 段号 | 原文摘句 | 作用 | 建议时长 | 情绪/风险 |','8～11 行，原稿每个自然段单独一行、不合并、不跳过，必须覆盖最后一段（闸门要求覆盖率 ≥90%）','原文摘句必须逐字取自原稿，不许改写、不许自己编','建议时长合计 ≤60 秒；闸门查正文体量（≥700 字节）防敷衍'],
+      sampleStage:'wenan', sampleTask:'FDE-REAL-20261212-002' },
+    { id:'ai-cehua', name:'内容策划师', num:'03', mode:'model', modeLabel:'AI 模型', stageKey:'cehua', fileName:'03-cehua.md',
+      desc:'只做一套可落地的口播方案 V1，定主题、钩子、结构提纲和与原稿的差异。',
+      full:'创意导演。它读完文案拆解表后，不给你出 ABC 三套选择题，而是拍板做一套能落地的方案（V1）：定清楚主题、目标人群、前 3 秒钩子原句、45～60 秒的结构提纲，以及跟原稿相比改了什么。',
+      inputs:['02-wenan.md（主交接）+ input.md（原稿）'], outputs:['03-cehua.md → 04 分镜脚本'],
+      rules:['六要素缺一不可：主题 / 目标人群 / 前3秒钩子原句 / 结构提纲（分段+作用+时长）/ 预估时长 / 与原稿差异点','提纲每段 4～8 秒，合计 45～60 秒；预估时长必须等于逐段相加（由脚本重算校验）','每条判断标来源「原稿第X段」或「拆解报告第X条」，末尾附自检三行（数字来源 / 未执行动作 / 超出输入的推断）','严禁编造播放量、转化率、百分比提升；未做的动作绝不写成已做'],
+      sampleStage:'cehua', sampleTask:'FDE-REAL-20261212-002' },
+    { id:'ai-jiaoben', name:'脚本设计师', num:'04', mode:'model', modeLabel:'AI 模型', stageKey:'jiaoben', fileName:'04-jiaoben.md',
+      desc:'把策划案写成 7 列分镜表（8–12 镜，单镜 3–8 秒），首镜照抄钩子。',
+      full:'把策划案翻译成拍摄/剪辑能直接照着执行的分镜头脚本。每一镜写什么画面、什么景别、念什么台词、屏幕上打什么短字幕（≤12 字）、几秒钟，全部格子填清。',
+      inputs:['03-cehua.md + input.md（闸门 Ref=03, Ref2=02）'], outputs:['04-jiaoben.md → 06 剪辑（唯一剧本来源）'],
+      rules:['七列表头固定：| 镜号 | 景别 | 画面 | 动作 | 口播 | 字幕 | 时长 |，共 8～12 镜，每镜 3～8 秒，总时长 ≤60 秒','镜头顺序必须跟 03 提纲一致，第一镜必须照抄 03 的前 3 秒钩子原句','口播只许写方案里有的句子；严禁自行编造“评论区扣字/扫码/私信/领取”等导流镜头','表格下必须写「台词对账：口播 N 句，字幕 M 条，合计 X 秒」（脚本重算核对，防止数错行加错秒）；禁思维泄漏词'],
+      sampleStage:'jiaoben', sampleTask:'FDE-REAL-20261212-002' },
+    { id:'ai-fengmain', name:'封面设计师', num:'05', mode:'script', modeLabel:'规则脚本', stageKey:'fengmain', fileName:'05-fengmain.md',
+      desc:'按合规词规则定主副标题和深金配色，程序画出 1080×1920 封面图。',
+      full:'负责视频封面的文字方案和视觉成图。默认走确定性脚本：根据上游文本关键词（需求/面试/交付/岗位等）匹配动作主张型主标题（如“FDE 先看岗位要求”），配固定合规副标题与品牌色，再用绘图程序生成高清封面 PNG。也可加 -FengMainModel 切回模型写方案。',
+      inputs:['就近上游文本 $prev（一般为 04 或 03）'], outputs:['05-fengmain.md + 05-cover.png → 07 发布'],
+      rules:['主标题 ≤14 字且含大写 FDE，写成动作主张（先做什么/练什么）','禁用夸大与承诺词：抢 / 白捡 / 免费 / 稳赚 / 月入 / 第一 / 最 / 保证 / 零门槛','副标题 ≤18 字，不复述主标题、不编夸张承诺','固定 6 行输出：主标题 / 副标题 / 构图 / 配色（#F5C451 + #0B1220）/ 字体层级 / 标题位置'],
+      sampleStage:'fengmain', sampleTask:'FDE-REAL-20261212-002' },
+    { id:'ai-jianji', name:'视频剪辑师', num:'06', mode:'script', modeLabel:'规则脚本', stageKey:'jianji', fileName:'06-jianji.md',
+      desc:'只吃 04 分镜表拼五段剪辑清单，用 ffmpeg 和离线配音渲染竖屏视频。',
+      full:'把剧本变成视频的人。默认由脚本严格解析 04 分镜表的镜号、景别、画面和时长，生成固定五段执行清单，再用 ffmpeg 把分镜渲染成 1080×1920 竖屏动画；加旁白参数时用 Windows 自带离线中文语音合成配音，并通过变速控制在 49 秒以内，同时输出字幕 SRT。',
+      inputs:['强制 $prev = 04-jiaoben.md（源码写死，忽略 05）'], outputs:['06-jianji.md + 06-storyboard-voice.mp4 + .srt → 07 打包'],
+      rules:['固定五段清单：素材顺序 / 字幕规范 / 包装要点 / 需要补拍的镜头 / 成片交付规格','剪辑内容严格来自 04 分镜表（每镜时长加总作为成片基准）','需要补拍或素材不足的地方老实标“待补/待拍”，绝不声称已有实拍素材','视频、字幕与清单对得上：成片输出为 1080×1920 H.264 + AAC 中文旁白'],
+      sampleStage:'jianji', sampleTask:'FDE-REAL-20261212-002' },
+    { id:'ai-fabu', name:'发布专员', num:'07', mode:'script', modeLabel:'规则脚本', stageKey:'fabu', fileName:'07-fabu.md',
+      desc:'用 05 的主副标题写发布计划、标签与真实日历时间，打成 ZIP 等人批。',
+      full:'负责发布前的最后一公里。默认脚本读取 05 封面的主标题和副标题生成平台标题，按品牌/人群/场景三组整理话题标签，根据电脑真实日期计算明天的星期和时间窗，整理合规检查清单，最后把封面、视频、字幕和说明打成一个 ZIP 发布包。',
+      inputs:['强制 $prev = 05-fengmain.md（提取主副标题）'], outputs:['07-fabu.md + FDE_<任务号>_publish.zip（6 文件）'],
+      rules:['首发日期星期按真实日历计算（Get-Date 加一天），杜绝小模型把周日写成周五','只写 #FDE 等品牌/人群/场景标签，不乱 @ 第三方个人账号','合规自查：不用绝对化承诺词、不写无出处收益数字、不声称官方认证背书','只打包交付，绝不自动发布：必须人工批准后才手动发布'],
+      sampleStage:'fabu', sampleTask:'FDE-REAL-20261212-002' },
+    { id:'ai-baobiao', name:'数据分析师', num:'08', mode:'pause', modeLabel:'暂缓运行', stageKey:'baobiao', fileName:'08-baobiao.md',
+      desc:'原计划复盘播放与转化数据。因暂无真实回流数据主动暂停，杜绝编数。',
+      full:'这是团队里特意“空着”的一个岗位。它的职责本应是收集视频发布后的播放量、完播率、点赞转化并复盘哪类选题最有效。但因为目前还没有大规模真实发布回流的账本数据，如果强行让 4B 小模型写复盘，它只会编出一堆好看的假数字。所以我们主动暂停它，账本上它的运行次数为 0。',
+      inputs:['（未来）真实平台回流的播放/互动数据'], outputs:['当前无产出（账本运行 0 次）'],
+      rules:['没有真实数据就不硬写复盘——“主动暂停”本身就是反造假机制的一部分','工位、模型配置与员工手册完整保留在 workspace-ai-baobiao/ 中，未来接入真实数据可随时启用'],
+      sampleStage:null }
+  ];
+
+  function getAgentSample(a){
+    if(!a.sampleStage) return null;
+    var taskId = a.sampleTask;
+    return DATA.files[taskId] && DATA.files[taskId][a.sampleStage] ? { taskId: taskId, text: DATA.files[taskId][a.sampleStage] } : null;
+  }
+
+  function renderAgents(){
+    var grid = document.getElementById('agentGrid');
+    grid.innerHTML = AGENTS.filter(function(a){ return a.id !== 'main'; }).map(function(a){
+      return '<div class="card agent-card'+(a.mode==='pause'?' paused':'')+(state.agent===a.id?' active':'')+'" role="button" tabindex="0" data-action="select-agent" data-agent="'+a.id+'">'
+        + '<div class="ag-top"><span class="ag-name">'+a.num+' '+esc(a.name)+'</span><span class="badge '+(a.mode==='script'?'b-script':a.mode==='pause'?'b-pause':'b-model')+'">'+a.modeLabel+'</span></div>'
+        + '<div class="ag-id">'+a.id+'</div>'
+        + '<div class="ag-desc">'+esc(a.desc)+'</div>'
+        + '<div class="ag-io"><span>'+esc(a.fileName)+'</span><span class="ag-more">详情 →</span></div>'
+        + '</div>';
+    }).join('');
+    if(state.agent) renderAgentDetail(state.agent);
+  }
+
+  function renderAgentDetail(id){
+    var a = AGENTS.find(function(x){ return x.id === id; });
+    var box = document.getElementById('agentDetail');
+    if(!a){ box.style.display = 'none'; return; }
+    var sample = getAgentSample(a);
+    var sampleHtml = '';
+    if(sample){
+      sampleHtml = '<div style="font-size:.78rem;color:var(--muted);margin-bottom:6px">来源文件：<code>tasks/'+esc(sample.taskId)+'/'+esc(a.fileName)+'</code>（真实落盘文件）</div>'
+        + '<div class="md-preview" id="agentMdBox">'+renderMd(sample.text)+'</div>'
+        + '<button class="btn-ghost" type="button" style="margin-top:8px;padding:5px 12px;font-size:.8rem" data-action="expand-agent-md">展开全文 / 收起</button>';
+    } else if(a.id === 'ai-baobiao'){
+      sampleHtml = '<div class="analogy" style="margin:0;border-left-color:var(--muted);background:rgba(152,174,203,.08);color:#CFDCEE">目前没有产出文件——这是我们<b>故意留白</b>的岗位。没有真实回流数据就不让 AI 写复盘，账本 0 次运行。演示时讲这一点最能体现团队对数据真实性的坚持。</div>';
+    } else {
+      sampleHtml = '<div class="analogy" style="margin:0">运营总监本身不写文案文件，它的产出是<b>派活消息、任务编号和 7 种状态流转</b>（调度规则见它的员工手册）。下方流水线的每个节点文件，都是在它的组织框架下按相同交接规则产出的。</div>';
+    }
+    box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'
+      + '<div><h3 style="margin:0;font-size:1.3rem">'+a.num+' · '+esc(a.name)+' <span style="font-size:.88rem;color:var(--cyan);font-family:Consolas,monospace">'+a.id+'</span> <span class="badge '+(a.mode==='script'?'b-script':a.mode==='pause'?'b-pause':'b-model')+'">'+a.modeLabel+'</span></h3>'
+      + '<div style="font-size:.8rem;color:var(--muted);margin-top:4px">独立工位：<code>workspace-'+a.id+'/</code> · 员工手册 <code>AGENTS.md</code> · 默认模型 <code>local/qwen3-4b-32k</code></div></div>'
+      + '<button class="btn-ghost" type="button" style="padding:5px 12px;font-size:.82rem" data-action="close-agent">收起 ×</button></div>'
+      + '<div class="ad-grid">'
+      + '<div class="mini-panel"><h4>🧑‍💼 他在公司干什么（大白话）</h4><p style="margin:0;font-size:.9rem;color:#D8E4F6">'+esc(a.full)+'</p></div>'
+      + '<div class="mini-panel"><h4>🔀 交接关系（谁给他活 / 他交给谁）</h4>'
+      + '<div style="font-size:.85rem;color:var(--muted)">接手输入：</div><div>'+a.inputs.map(function(s){ return '<span class="io-chip" style="cursor:default">'+esc(s)+'</span>'; }).join('')+'</div>'
+      + '<div style="font-size:.85rem;color:var(--muted);margin-top:8px">交出产出：</div><div>'+a.outputs.map(function(s){ return '<span class="io-chip" style="cursor:default;color:var(--gold);border-color:rgba(245,196,81,.35);background:rgba(245,196,81,.1)">'+esc(s)+'</span>'; }).join('')+'</div></div>'
+      + '<div class="mini-panel"><h4>📏 员工手册与流水线铁律</h4><ul>'+a.rules.map(function(r){ return '<li>'+esc(r)+'</li>'; }).join('')+'</ul></div>'
+      + '<div class="mini-panel"><h4>📄 真实产出长什么样</h4>'+sampleHtml+'</div>'
+      + '</div>';
+    box.style.display = 'block';
+    var cards = document.querySelectorAll('#agentGrid .agent-card');
+    cards.forEach(function(c){ c.classList.toggle('active', c.getAttribute('data-agent') === id); });
+  }
+
+  /* ---------- 联调流水线画布 ---------- */
+  var STAGES = [
+    { key:'input', n:'原稿', name:'原稿输入', agent:'input.md', mode:'input', fileName:'input.md',
+      duty:'把从抖音等平台采集并用本地 ASR 转写好的口播原文放进任务的 input.md，作为整条流水线的原始事实来源。它本身不是模型产出，所有后续阶段的数字和台词出处最终都要能回溯到这里。',
+      inputs:[], inputLabels:[], special:'原稿只做事实锚点，不由 AI 改写；原稿里机器转写不准的专有名词（如 okbafd）如实保留，提醒人工核对。',
+      cmd:'# 准备任务目录并放入原稿（以正式任务为例）\nNew-Item -ItemType Directory -Force .\\tasks\\DEMO-LIVE-01\nCopy-Item .\\tasks\\FDE-REAL-20261212-002\\input.md .\\tasks\\DEMO-LIVE-01\\input.md',
+      why:['原稿是整条流水线的“事实标尺”，合规探针判断数字是否编造时要拿原稿比对','提前在 input.md 里注明点赞数与采集日期，AI 引用时有出处'],
+      gateNote:['输入文件不做结构闸门，但要检查非空且保留原始来源信息。'] },
+
+    { key:'wenan', n:'02', name:'文案拆解', agent:'ai-wenan', mode:'model', stageName:'wenan', fileName:'02-wenan.md',
+      duty:'文案分析师把口播原稿切成 8～11 行五列表格，逐字引用原句，标出每段作用与建议秒数，并写出前 3 秒钩子判断和结构判断。',
+      inputs:[], inputLabels:['input.md 原稿'], special:'若任务里有 01-caiji.md 则 $prev 读 01；否则直接吃 -InputFile 传入的原稿全文。闸门 -Ref 同样用原稿核对。',
+      cmd:'openclaw agent --agent ai-wenan --model local/qwen3-4b-32k --thinking off `\n  --session-id task-<任务号>-wenan-<时分秒> --timeout 890 `\n  --message "<5列固定表头要求 + input.md 原文>"',
+      why:['为什么是 5 列固定表格：限制小模型自由发挥，让它逐段对号入座而不是写散文','为什么 session-id 带时间戳：账本 #16 实测复用旧会话会让模型原样吐回上一轮答案','为什么加 --thinking off 且不加 --local：前者减少思考草稿混入正文，后者强制统一走 Gateway 总机'],
+      gateNote:['表头必须一字不差、8～11 行、段号连续','必须有“钩子判断”与“结构判断”','正文体量 ≥700 字节（防止只写一句敷衍）','原稿自然段覆盖率 ≥90%，且必须覆盖最后一个自然段'] },
+
+    { key:'cehua', n:'03', name:'内容策划', agent:'ai-cehua', mode:'model', stageName:'cehua', fileName:'03-cehua.md',
+      duty:'内容策划师只做一套落地方案 V1：定主题、人群、前3秒钩子原句、45～60 秒结构提纲、与原稿差异点，并给每条判断标来源。',
+      inputs:['wenan'], inputLabels:['02-wenan.md（主交接 $prev）', 'input.md（附加任务材料）'], special:'主交接文件是 02 拆解表，同时脚本会把 input.md 原稿全文附在后面，让策划师既能看拆解又能核对原话。',
+      cmd:'openclaw agent --agent ai-cehua --model local/qwen3-4b-32k --thinking off `\n  --session-id task-<任务号>-cehua-<时分秒> --timeout 890 `\n  --message "<V1 六要素规范 + 02-wenan.md 原文 + input.md>"',
+      why:['只做 V1 一套方案：禁止小模型列 ABC 选项逃避决策','预估时长脚本重算：把提纲每段秒数逐段相加核对，不信模型口算','末尾自检三行强制它交代“数字出处 / 未执行动作 / 超出输入的推断”'],
+      gateNote:['六要素齐全（主题/目标人群/前3秒钩子原句/结构提纲/预估时长/与原稿差异点）','来源标注数量达标（账本 #39 曾因 0 处来源标注被闸门判 FAIL）','禁百分比提升/播放量估值等编造指标、禁思维泄漏词'] },
+
+    { key:'jiaoben', n:'04', name:'脚本设计', agent:'ai-jiaoben', mode:'model', stageName:'jiaoben', fileName:'04-jiaoben.md',
+      duty:'脚本设计师把策划案翻译成 7 列分镜脚本：8～12 个镜头，每镜 3～8 秒，合计 ≤60 秒，第一镜照抄策划案钩子原句。',
+      inputs:['cehua'], inputLabels:['03-cehua.md（主输入）', 'input.md（原稿材料）', '02-wenan.md（闸门 Ref2 核对）'], special:'写脚本时模型看 03 策划 + 原稿；过闸门时脚本同时传 -Ref 03策划 -Ref2 02拆解，防止“90天”只写在拆解里而被误判编造。',
+      cmd:'openclaw agent --agent ai-jiaoben --model local/qwen3-4b-32k --thinking off `\n  --session-id task-<任务号>-jiaoben-<时分秒> --timeout 890 `\n  --message "<7列分镜表规范 + 03-cehua.md + input.md>"',
+      why:['禁止自编导流：账本 #40 曾因模型在第 10/11 镜自编“评论区扣字/扫码领取”被人工扣分，之后提示词和闸门都加了硬禁','台词数字必须出自上游：只许说原稿/方案里有的量，不许编“100+题库”','固定结尾台词对账行：N 句、M 条、X 秒由脚本按表格实际行数重新统计核对'],
+      gateNote:['7 列标准表头、8～12 镜、镜号连续','单镜 3～8 秒、总时长 ≤60 秒','首镜台词照抄 03 钩子原句、台词数字能在上游（含中文数字归一）找到','台词对账行与实际行数/秒数一致、无思维泄漏词'] },
+
+    { key:'fengmain', n:'05', name:'封面设计', agent:'ai-fengmain', mode:'script', stageName:'fengmain', fileName:'05-fengmain.md',
+      duty:'默认由规则脚本按上游关键词确定主标题方向（如“FDE 先看岗位要求”）与合规副标题、深金配色，再由 render-cover.ps1 画出 1080×1920 封面图。',
+      inputs:['jiaoben'], inputLabels:['就近上游文本 $prev（一般为 04 或 03）'], special:'源码中 $prev 就近取已存在的前序文件（有 04 时是 04-jiaoben.md）；Build-FengMain 根据文本是否含“岗位/需求/面试/交付”匹配主标题模板。',
+      cmd:'# 默认：脚本生成 05 + 渲染封面（切回模型可加 -FengMainModel）\npwsh -File .\\scripts\\run-task.ps1 -TaskId <任务号> -Stages fengmain -NoLedger -NoWait\n# 内部出图：render-cover.ps1 绘制 1080x1920 -> 05-cover.png',
+      why:['为什么默认脚本写：账本 #67 显示模型写封面标题曾出现“FDE 先抢白捡技能”这种别扭语义和夸张副标题，脚本规则稳定且 0 秒出方案','零 API 耗时：规则拼文案毫秒级完成，System.Drawing 离屏绘图秒级生成 PNG','保留 -FengMainModel 开关，随时可以切回大模型写 6 行方案'],
+      gateNote:['主标题/副标题非空、长度合规（主 ≤14 字含 FDE、副 ≤18 字）','禁用词检查（抢/白捡/免费/稳赚/最/保证等）','封面 PNG 只有在结构闸门 PASS 后才触发渲染（Render-Cover）'] },
+
+    { key:'jianji', n:'06', name:'剪辑成片', agent:'ai-jianji', mode:'script', stageName:'jianji', fileName:'06-jianji.md',
+      duty:'只吃 04 分镜表生成五段剪辑清单，再用 ffmpeg 渲染竖屏分镜动画，加 -Narrate 时用 Windows 离线中文语音合成配音并输出字幕 SRT。',
+      inputs:['jiaoben'], inputLabels:['04-jiaoben.md（强制唯一剧本来源）'], special:'源码第 416–418 行强制覆盖 $prev = 04-jiaoben.md，绝不拿 05 封面文案当分镜剪！清单生成后过闸门 PASS 才调用 Render-Preview 渲染视频。',
+      cmd:'# 现场 20 秒出封面+旁白视频+发布包：\npwsh -File .\\scripts\\run-task.ps1 -TaskId <任务号> -Stages jianji -Narrate -NoLedger -NoWait\n# 若加 -JianJiModel 则改为调用 openclaw agent --agent ai-jianji ...',
+      why:['剪辑清单脚本化：账本 #24/#28 记录模型曾通篇写“待补”或脱离 04 自造镜头，改脚本后严格按 04 表逐行生成','TTS 离线配音 + atempo 变速：把旁白时长压缩控制在 49 秒内，保证短视频节奏','失败回退兜底：若旁白渲染异常，自动回退渲染静音分镜 06-storyboard.mp4，不让流水线断掉'],
+      gateNote:['固定五段标题齐全（素材顺序/字幕规范/包装要点/需要补拍的镜头/成片交付规格）','每段有条目且正文引用真实内容（防“待补”敷衍的校验已补强）','-Ref 传 04 分镜表，核对时长与镜头来源'] },
+
+    { key:'fabu', n:'07', name:'发布打包', agent:'ai-fabu', mode:'script', stageName:'fabu', fileName:'07-fabu.md',
+      duty:'读取 05 主副标题生成发布标题、三类标签与明天真实时间窗，最后把视频、封面、字幕、说明打包成 publish 文件夹和 ZIP。',
+      inputs:['fengmain'], inputLabels:['05-fengmain.md（强制提取主副标题）', '05-cover.png / 06 成片 / SRT（打包实物）'], special:'源码第 421–423 行强制 $prev = 05-fengmain.md；Build-Fabu 用 Get-Date 计算明天真实星期，最后由 build-publish-package.ps1 打包。',
+      cmd:'# 生成 07 发布计划并自动打包 publish/ 与 ZIP：\npwsh -File .\\scripts\\run-task.ps1 -TaskId <任务号> -Stages fabu -NoLedger -NoWait\n# 单独重新打包已有任务：\npwsh -File .\\scripts\\build-publish-package.ps1 -TaskDir .\\tasks\\<任务号>',
+      why:['日历不能靠 AI 背：账本 #33/#34 记录模型把 12-15 周一写成周五/周四，改脚本后用系统时钟计算星期，永不写错','标签与禁用词规则化：#74 备注“标题禁用词规则生效后的最终版”，#71/#72 被新版取代的过渡版会在看板自动折叠','绝不自动发布：包打好就停下，等人审核后手动上传'],
+      gateNote:['包含「标题与封面文案」和「话题标签」结构','无编造的百分比/涨粉数字与绝对化背书词','检查通过后才调用 Render-PublishPackage 生成 ZIP（优先选带旁白且烧字幕的视频，其次旁白版、静音版）'] }
+  ];
+
+  function parseJianShu(md){
+    var lines = String(md || '').split(/\r?\n/);
+    var n = 0, sum = 0;
+    lines.forEach(function(l){
+      if(/^\|\s*\d+\s*\|/.test(l.trim())){
+        var c = l.split('|').map(function(x){ return x.trim(); });
+        // | 镜号 | 景别 | 画面 | 动作 | 口播 | 字幕 | 时长 | -> 长度 9，c[7] 是时长
+        var sec = parseInt((c[7] || '').replace(/[^\d]/g,''), 10);
+        if(!isNaN(sec)){ n++; sum += sec; }
+      }
+    });
+    return { count:n, total:sum };
+  }
+  function parseCover(md){
+    var t = String(md || '');
+    var m1 = t.match(/主标题[:：]\s*([^\r\n]+)/);
+    var m2 = t.match(/副标题[:：]\s*([^\r\n]+)/);
+    return { main: m1 ? m1[1].trim() : 'FDE 先看岗位要求', sub: m2 ? m2[1].trim() : '练完能讲清需求' };
+  }
+  function firstRowsMd(md, maxRows){
+    var lines = String(md || '').split(/\r?\n/).filter(function(l){ return /^\s*\|/.test(l); });
+    return lines.slice(0, (maxRows || 2) + 2).join('\n');
+  }
+
+  // 计算某任务每个阶段的 isFinal 记录（与 build-dashboard.ps1 完全一致）
+  function finalMapFor(taskId){
+    var rows = DATA.runs.filter(function(r){ return r.taskId === taskId; });
+    var best = {};
+    rows.forEach(function(r){
+      if(/被 #\d+ 取代/.test(r.note || '')) return;
+      var k = r.stage;
+      if(!(k in best) || r.id > best[k]) best[k] = r.id;
+    });
+    var map = {};
+    rows.forEach(function(r){ if(best[r.stage] === r.id) map[r.stage] = r; });
+    return map;
+  }
+
+  function getNodeView(stageKey){
+    var sc = state.scenario;
+    var r = null, fileText = '', gateRes = null, statusType = 'inactive', statusLabel = '未执行', activeTask = '';
+
+    if(stageKey === 'caiji'){
+      var fc = finalMapFor('FDE-20261212-001')['caiji'];
+      r = fc || null;
+      fileText = (DATA.files['FDE-20261212-001'] && DATA.files['FDE-20261212-001'].caiji) || '';
+      gateRes = fc && fc.gateResult ? fc.gateResult : null;
+      statusType = r ? (r.gate === 'PASS' ? 'pass' : 'fail') : 'wait';
+      statusLabel = r ? ('历史仅 1 次 · ' + r.gate) : '可选前置';
+      activeTask = 'FDE-20261212-001';
+    } else if(stageKey === 'baobiao'){
+      statusType = 'wait'; statusLabel = '暂缓 · 0 次'; activeTask = '';
+    } else if(stageKey === 'input'){
+      statusType = 'input'; statusLabel = '原始输入';
+      activeTask = sc === 'demo' ? 'DEMO-20261212-005' : 'FDE-REAL-20261212-002';
+      if(sc === 'precheck') activeTask = 'FDE-REAL-20261212-002';
+      fileText = (DATA.files[activeTask] && DATA.files[activeTask].input) || '';
+    } else {
+      if(sc === 'real' || sc === 'demo'){
+        activeTask = sc === 'real' ? 'FDE-REAL-20261212-002' : 'DEMO-20261212-005';
+        var fm = finalMapFor(activeTask);
+        r = fm[stageKey] || null;
+        if(DATA.files[activeTask] && DATA.files[activeTask][stageKey]) fileText = DATA.files[activeTask][stageKey];
+        if(r && r.gateResult) gateRes = r.gateResult;
+        if(r){
+          statusType = r.gate === 'PASS' ? 'pass' : (r.gate === 'FAIL' ? 'fail' : 'wait');
+          statusLabel = r.gate === 'PASS' ? 'PASS 合格' : (r.gate === 'FAIL' ? 'FAIL 打回' : r.gate);
+        } else {
+          statusType = fileText ? 'pass' : 'wait';
+          statusLabel = fileText ? '有文件' : '未执行';
+        }
+      } else {
+        // precheck 场景：今晚只预检了 wenan
+        activeTask = 'PRECHECK-232750（未写账本）';
+        if(stageKey === 'wenan'){
+          r = DATA.precheckRun;
+          gateRes = DATA.precheckRun.gateResult;
+          fileText = DATA.precheckRun.text;
+          statusType = 'fail'; statusLabel = 'FAIL · 拦截';
+        } else {
+          statusType = 'inactive'; statusLabel = '本轮未跑';
+          // 展示真实参考文件但标灰，明确未在本轮执行
+          fileText = (DATA.files['FDE-REAL-20261212-002'] && DATA.files['FDE-REAL-20261212-002'][stageKey]) || '';
+        }
+      }
+    }
+    return { r:r, text:fileText, gateRes:gateRes, statusType:statusType, statusLabel:statusLabel, taskId:activeTask };
+  }
+
+  function badgeClassFor(t){
+    return t === 'pass' ? 'b-pass' : t === 'fail' ? 'b-fail' : 'b-wait';
+  }
+
+  function renderMiniArt(stageKey, view){
+    if(stageKey === 'input'){
+      return '<div class="hook-quote">“月薪三万的 FDE 岗位，腾讯竟然免费培训教你入行……”</div><div style="font-size:.68rem;color:var(--muted);margin-top:6px">input.md · 抖音 ASR 原文</div>';
+    }
+    if(!view.text && !view.r){
+      return '<div style="color:var(--dim);font-size:.74rem">'+(stageKey==='baobiao'?'主动留白 · 无回流数据不编复盘':'本轮未执行该环节')+'</div>';
+    }
+    var md = view.text || '';
+    if(stageKey === 'wenan'){
+      var rowCount = md.split(/\r?\n/).filter(function(l){ return /^\|\s*\d+\s*\|/.test(l.trim()); }).length;
+      return '<table class="tiny-table"><tr><th>段</th><th>作用</th><th>秒</th></tr>'
+        + '<tr><td>1</td><td>抛问题</td><td>3</td></tr><tr><td colspan="3" style="color:var(--gold)">共 '+rowCount+' 行分段表</td></tr></table>';
+    }
+    if(stageKey === 'cehua'){
+      var m = md.match(/前\s*3\s*秒钩子[^\r\n]{0,4}[：:]\s*([^\r\n]+)/) || md.match(/[“「]([^”」]{8,32})[”」]/);
+      var hook = m ? m[1].trim() : md.replace(/^#.*\n/,'').trim().slice(0, 32);
+      return '<div class="hook-quote">'+esc(hook.slice(0,36))+'</div><div style="font-size:.68rem;color:var(--muted);margin-top:6px">V1 单方案 · 含来源标注</div>';
+    }
+    if(stageKey === 'jiaoben'){
+      var st = parseJianShu(md);
+      return '<div style="display:flex;gap:4px;margin-bottom:6px"><span style="background:rgba(76,201,240,.15);color:var(--cyan);padding:2px 6px;border-radius:5px;font-weight:800">'+st.count+' 镜</span><span style="background:rgba(245,196,81,.15);color:var(--gold);padding:2px 6px;border-radius:5px;font-weight:800">'+st.total+' 秒</span></div>'
+        + '<div style="font-size:.68rem;color:var(--muted)">镜 1：近景 · 钩子置顶<br>7 列分镜表已落盘</div>';
+    }
+    if(stageKey === 'fengmain'){
+      var cv = parseCover(md);
+      return '<div class="mini-cover"><div class="mc-bar"></div><div class="mc-main">'+esc(cv.main.slice(0,10))+'</div><div class="mc-sub">'+esc(cv.sub.slice(0,12))+'</div></div>';
+    }
+    if(stageKey === 'jianji'){
+      return '<div class="mini-video"><div class="mini-play">▶</div><div style="color:#CFE9FF;font-size:.7rem;font-weight:700">06-storyboard-voice.mp4</div><div style="color:var(--muted);font-size:.66rem">1080×1920 · 中文人声</div></div>';
+    }
+    if(stageKey === 'fabu'){
+      return '<div style="text-align:center"><div style="font-size:1.4rem;line-height:1.2">📦</div><div style="color:var(--gold);font-weight:800;font-size:.72rem;margin-top:3px">publish.zip</div><div style="color:var(--muted);font-size:.66rem">6 个文件 · 1.14 MB</div></div>';
+    }
+    return '<div>—</div>';
+  }
+
+  function renderPipeline(){
+    document.querySelectorAll('#scenarioBar .sc-btn').forEach(function(b){
+      b.classList.toggle('active', b.getAttribute('data-scenario') === state.scenario);
+    });
+    var noteEl = document.getElementById('scenarioNote');
+    if(state.scenario === 'real') noteEl.textContent = '展示正式任务 6 个阶段各自的最终有效版（isFinal），全部 PASS。';
+    else if(state.scenario === 'demo') noteEl.textContent = '展示 DEMO-20261212-005 账本最终记录；点击节点可展开“历次重跑与打回史”。';
+    else noteEl.textContent = '今晚 23:27 真机单阶段预检：02 亮红为当前焦点（FAIL），其余灰虚线表示本轮未走通。';
+
+    var chainEl = document.getElementById('pipeChain');
+    var html = '';
+    STAGES.forEach(function(st, idx){
+      var v = getNodeView(st.key);
+      var selCls = (state.stage === st.key) ? (state.scenario === 'precheck' && st.key === 'wenan' ? ' selected focus-fail' : ' selected') : (state.scenario === 'precheck' && st.key === 'wenan' ? ' focus-fail' : '');
+      var inactCls = v.statusType === 'inactive' ? ' inactive' : '';
+      var modeBadge = st.mode === 'input' ? '输入锚点' : (st.mode === 'script' ? '规则脚本' : 'AI 模型');
+      var footLeft = '—', footRight = '';
+      if(v.r){
+        footLeft = (v.r.model === 'none' || v.r.agent === 'script' ? '脚本' : v.r.seconds + 's') + (v.r.id ? ' · #' + v.r.id : '');
+        footRight = v.r.stars ? ('★'.repeat(v.r.stars)) : (v.r.risks != null ? '风险'+v.r.risks : '');
+      }
+      var shortBadge = v.statusType === 'pass' ? 'PASS' : v.statusType === 'fail' ? 'FAIL' : (st.key === 'input' ? '输入' : (v.statusType === 'inactive' ? '未跑' : '暂缓'));
+      var dispTitle = st.key === 'input' ? st.name : (st.n + ' ' + st.name);
+      html += '<div class="node-col"><button class="pipe-node'+selCls+inactCls+'" type="button" data-action="select-stage" data-stage="'+st.key+'" data-node="'+st.key+'">'
+        + '<div class="np-head"><span class="np-title">'+dispTitle+'</span><span class="badge '+badgeClassFor(v.statusType)+'">'+shortBadge+'</span></div>'
+        + '<div class="np-agent"><span>'+st.agent+'</span><span>'+modeBadge+'</span></div>'
+        + '<div class="np-art">'+renderMiniArt(st.key, v)+'</div>'
+        + '<div class="np-foot"><span>'+esc(footLeft)+'</span><span style="color:var(--gold)">'+esc(footRight)+'</span></div>'
+        + '</button></div>';
+      if(idx < STAGES.length - 1){
+        var dim = state.scenario === 'precheck' && st.key !== 'wenan' && STAGES[idx+1].key !== 'wenan';
+        html += '<div class="conn'+(dim?' dim':'')+'">→</div>';
+      }
+    });
+    chainEl.innerHTML = html;
+    document.getElementById('branchCaiji').classList.toggle('active', state.stage === 'caiji');
+    document.getElementById('branchBaobiao').classList.toggle('active', state.stage === 'baobiao');
+    renderInspector(state.stage);
+  }
+
+  function stageByKey(k){ return STAGES.find(function(s){ return s.key === k; }); }
+
+  function renderInspector(stageKey){
+    var box = document.getElementById('nodeInspector');
+    var view = getNodeView(stageKey);
+
+    if(stageKey === 'caiji' || stageKey === 'baobiao'){
+      var ag = AGENTS.find(function(a){ return a.stageKey === stageKey; });
+      var histRows = DATA.runs.filter(function(r){ return r.stage === stageKey; });
+      var histHtml = histRows.length ? histRows.map(function(h){ return histItemHtml(h); }).join('') : '<div style="color:var(--muted)">账本中 0 条运行记录（主动暂停，未执行过）。</div>';
+      box.innerHTML = '<div class="insp-head"><div class="insp-title">'+ag.num+' · '+esc(ag.name)+' <span class="badge b-pause">'+(stageKey==='baobiao'?'暂缓运行':'可选前置分支')+'</span></div><button class="btn-ghost" type="button" data-action="select-stage" data-stage="wenan">回到主链 02 →</button></div>'
+        + '<div class="insp-grid">'
+        + '<div class="insp-card"><h4>这个角色是干什么的</h4><p style="font-size:.9rem;color:#D5E2F5;margin:0">'+esc(ag.full)+'</p></div>'
+        + '<div class="insp-card"><h4>账本运行记录（全部 '+histRows.length+' 条）</h4>'+histHtml+'</div>'
+        + '</div>';
+      return;
+    }
+
+    var st = stageByKey(stageKey);
+    if(!st) return;
+    var r = view.r;
+    var isScript = r ? (r.agent === 'script' || r.model === 'none') : (st.mode === 'script');
+    var chipsHtml = '';
+    var clickableInputs = { 'input.md 原稿':'input', '02-wenan.md（主交接 $prev）':'wenan', '03-cehua.md（主输入）':'cehua', '03-cehua.md':'cehua', '04-jiaoben.md':'jiaoben', '04-jiaoben.md（强制唯一剧本来源）':'jiaoben', '05-fengmain.md（强制提取主副标题）':'fengmain' };
+    view && (chipsHtml = st.inputLabels.map(function(lbl){
+      var target = null;
+      Object.keys(clickableInputs).forEach(function(k){ if(lbl.indexOf(k) === 0 || lbl === k) target = clickableInputs[k]; });
+      if(target) return '<button type="button" class="io-chip" data-action="select-stage" data-stage="'+target+'" title="点击跳到上游节点">'+esc(lbl)+' ↗</button>';
+      return '<span class="io-chip" style="cursor:default;color:var(--gold);border-color:rgba(245,196,81,.3);background:rgba(245,196,81,.08)">'+esc(lbl)+'</span>';
+    }).join(''));
+
+    var cmdStr = st.cmd;
+    if(r && r.agent === 'script'){
+      cmdStr = '# 当前展示的最终版由规则脚本执行（未消耗大模型 token）：\npwsh -File .\\scripts\\run-task.ps1 -TaskId ' + view.taskId.split('（')[0] + ' -Stages ' + st.stageName + ' -NoLedger -NoWait';
+    }
+
+    // 真实闸门输出
+    var gateHtml = '';
+    if(view.gateRes){
+      var lines = view.gateRes.lines || [];
+      gateHtml = '<div style="font-size:.8rem;color:var(--muted);margin-bottom:6px">以下清单为当前磁盘文件按最新版规则实跑 <code>check-artifact.ps1</code> 的复核结果（退出码 '+view.gateRes.exitCode+'；历史记录当时的判定见上方徽标）：</div>'
+        + '<div class="gate-list">' + (lines.length ? lines.map(function(l){ return '<div class="gline '+(l.indexOf('[FAIL]')>=0?'fail':'ok')+'">'+esc(l)+'</div>'; }).join('') : '<div class="gline ok">闸门通过（退出码 0）</div>') + '</div>';
+    } else {
+      gateHtml = '<div style="font-size:.84rem;color:var(--muted);margin-bottom:8px">（该环节本轮未产出文件，以下为标准闸门检查规则；输入文件本身不跑结构闸门。）</div>';
+    }
+    var stdRules = st.gateNote.map(function(g){ return '<li>'+esc(g)+'</li>'; }).join('');
+
+    // 历史账本（同任务同阶段全部记录 or 同阶段典型教训）
+    var histHtml = '';
+    if(view.taskId.indexOf('PRECHECK') === 0){
+      histHtml = '<div class="hist-item h-fail"><div class="hist-meta"><span>2026-12-27 23:34</span><span>耗时 424s</span><span class="badge b-fail">FAIL 2 项</span><span class="badge b-pass">风险 0</span><span>未写账本（-NoLedger）</span></div>'
+        + '<div class="hist-note">真机单阶段预检：本地 4B 模型真实生成 1407 字节表格，合规探针 0 风险，但漏了原稿 2 个自然段（仅覆盖 4/6 段）且正文体量偏薄，结构闸门当场判 FAIL 拦截，未作为合格品流转。</div></div>';
+    } else {
+      var sameTaskRuns = DATA.runs.filter(function(x){ return x.taskId === view.taskId.split('（')[0] && x.stage === st.stageName; });
+      var related = stageKey === 'input' ? [] : (sameTaskRuns.length ? sameTaskRuns : DATA.runs.filter(function(x){ return x.stage === st.stageName && x.note; }).slice(-6));
+      if(related.length){
+        var sorted = related.slice().sort(function(a,b){ return a.id - b.id; });
+        histHtml = sorted.map(function(h){ return histItemHtml(h, true); }).join('');
+      } else {
+        histHtml = '<div style="color:var(--muted)">该阶段暂无额外历史重跑备注。</div>';
+      }
+    }
+
+    var recMeta = r ? ('账本 #' + r.id + ' · ' + r.ts + ' · 耗时 ' + r.seconds + 's · 风险 ' + (r.risks||0) + ' 条' + (r.stars ? ' · 人工 ' + r.stars + '★' : '')) : '';
+
+    var prodHtml = '';
+    if(stageKey === 'input'){
+      prodHtml = '<div class="md-preview">'+renderMd(view.text)+'</div>';
+    } else if(view.text && (state.scenario !== 'precheck' || stageKey === 'wenan')){
+      prodHtml = '<div style="font-size:.78rem;color:var(--muted);margin-bottom:6px">文件：<code>'+(stageKey==='wenan'&&state.scenario==='precheck' ? '今晚预检临时产出（测后已清理，文本如实留档）' : esc(view.taskId+'/'+st.fileName))+'</code> '+recMeta+'</div>'
+        + '<div class="md-preview">'+renderMd(view.text)+'</div>'
+        + (st.key==='fengmain' || st.key==='jianji' ? '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn-ghost" type="button" style="padding:5px 12px;font-size:.8rem" data-action="goto-media">▶ 去首屏查看真实'+(st.key==='fengmain'?'封面图':'旁白视频')+'</button></div>' : '');
+    } else if(state.scenario === 'precheck'){
+      prodHtml = '<div class="analogy" style="border-left-color:var(--dim);background:rgba(152,174,203,.06);color:var(--muted);margin:0">本环节在今晚的单阶段预检中<b>未执行</b>（画布中以灰色虚线态显示）。</div>';
+    } else {
+      prodHtml = '<div style="color:var(--muted)">未找到该阶段的产物正文。</div>';
+    }
+
+    box.innerHTML = '<div class="insp-head">'
+      + '<div class="insp-title">'+st.n+' · '+esc(st.name)+' <span class="badge '+badgeClassFor(view.statusType)+'">'+view.statusLabel+'</span> <span style="font-size:.85rem;color:var(--cyan);font-weight:600">负责人：'+esc(isScript && st.mode!=='input' ? '规则脚本（归属岗位 '+st.agent+'）' : st.agent)+'</span></div>'
+      + '<div style="font-size:.8rem;color:var(--muted)">示例任务：<code>'+esc(view.taskId)+'</code></div></div>'
+      + '<div class="insp-grid">'
+      + '<div class="insp-card"><h4>① 谁干 &amp; 吃什么输入 <span style="font-size:.74rem;color:var(--muted)">点标签可跳上游</span></h4>'
+      + '<p style="margin:0 0 8px;font-size:.9rem;color:#DCE7F8">'+esc(st.duty)+'</p>'
+      + '<div style="margin:6px 0">'+chipsHtml+'</div>'
+      + '<div style="font-size:.83rem;color:var(--amber);margin-top:6px">🔗 路由细节：'+esc(st.special)+'</div></div>'
+
+      + '<div class="insp-card"><h4>② 联调怎么调它 <button class="btn-copy" type="button" data-action="copy" data-copy="'+esc(cmdStr)+'">复制命令</button></h4>'
+      + '<pre class="cmd-box">'+esc(cmdStr)+'</pre>'
+      + '<ul style="margin:6px 0 0;padding-left:18px;font-size:.82rem;color:#CBD9EE">'+st.why.map(function(w){ return '<li style="margin:3px 0">'+esc(w)+'</li>'; }).join('')+'</ul></div>'
+
+      + '<div class="insp-card"><h4>③ 真实产出预览</h4>'+prodHtml+'</div>'
+
+      + '<div class="insp-card"><h4>④ 这一关怎么验收</h4>'
+      + gateHtml
+      + '<div style="font-size:.84rem;font-weight:700;color:var(--gold);margin:8px 0 4px">结构闸门硬规则：</div><ul style="margin:0;padding-left:18px;font-size:.82rem;color:#CFDCEE">'+stdRules+'</ul>'
+      + '<details class="fold"'+(state.scenario!=='real' ? ' open' : '')+'><summary>📜 真实账本记录与“翻车→改进”复盘（点击展开）</summary><div class="fold-body">'+histHtml+'</div></details>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function histItemHtml(h, showNote){
+    var cls = h.gate === 'FAIL' ? 'h-fail' : 'h-pass';
+    return '<div class="hist-item '+cls+'">'
+      + '<div class="hist-meta"><b>#'+h.id+'</b><span>'+esc(h.taskId)+'</span><span>'+esc(h.stage)+'</span><span>耗时 '+h.seconds+'s</span>'
+      + '<span class="badge '+(h.gate==='FAIL'?'b-fail':'b-pass')+'">'+esc(h.gate)+'</span>'
+      + (h.stars ? '<span style="color:var(--gold)">'+h.stars+'★</span>' : '')
+      + (h.agent==='script' || h.model==='none' ? '<span>规则脚本</span>' : '<span>'+esc(h.agent)+'</span>')+'</div>'
+      + ((showNote !== false && h.note) ? '<div class="hist-note">'+esc(h.note)+'</div>' : '')
+      + '</div>';
+  }
+
+  // 事件委托（兼容鼠标点击与键盘 Enter）
+  document.addEventListener('click', function(e){
+    var el = e.target.closest('[data-action]');
+    if(!el) return;
+    var act = el.getAttribute('data-action');
+    if(act === 'toggle-big'){
+      document.body.classList.toggle('big');
+      el.classList.toggle('active', document.body.classList.contains('big'));
+      el.textContent = document.body.classList.contains('big') ? '🔍 退出投屏大字' : '🔍 投屏大字模式';
+    } else if(act === 'select-layer'){
+      state.layer = el.getAttribute('data-layer');
+      renderLayers();
+    } else if(act === 'select-agent'){
+      e.preventDefault();
+      var id = el.getAttribute('data-agent');
+      state.agent = (state.agent === id && el.id !== 'directorCard') ? null : id;
+      renderAgents();
+      if(state.agent && el.id === 'directorCard'){
+        document.getElementById('agentDetail').scrollIntoView({ behavior:'smooth', block:'nearest' });
+      }
+    } else if(act === 'close-agent'){
+      state.agent = null;
+      document.getElementById('agentDetail').style.display = 'none';
+      renderAgents();
+    } else if(act === 'expand-agent-md'){
+      var b = document.getElementById('agentMdBox');
+      if(b) b.classList.toggle('expanded');
+    } else if(act === 'set-scenario'){
+      state.scenario = el.getAttribute('data-scenario');
+      if(state.scenario === 'precheck') state.stage = 'wenan';
+      renderPipeline();
+    } else if(act === 'select-stage'){
+      state.stage = el.getAttribute('data-stage');
+      renderPipeline();
+      var insp = document.getElementById('nodeInspector');
+      if(el.getAttribute('data-branch') === '1') insp.scrollIntoView({ behavior:'smooth', block:'start' });
+    } else if(act === 'play-hero-video'){
+      playHero();
+    } else if(act === 'goto-media'){
+      if(state.stage === 'jianji'){ playHero(); }
+      else {
+        var box = document.getElementById('heroCoverBox');
+        box.scrollIntoView({ behavior:'smooth', block:'center' });
+        box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+      }
+    } else if(act === 'copy'){
+      copyText(el.getAttribute('data-copy') || '');
+    } else if(act === 'toggle-all-faq'){
+      var list = document.querySelectorAll('#faqList details');
+      var anyClosed = Array.prototype.some.call(list, function(d){ return !d.open; });
+      list.forEach(function(d){ d.open = anyClosed; });
+    }
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' || e.key === ' '){
+      var el = e.target.closest && e.target.closest('[role="button"][data-action="select-agent"]');
+      if(el){ e.preventDefault(); el.click(); }
+    }
+  });
+
+  function playHero(){
+    var v = document.getElementById('heroVideo');
+    if(!v) return;
+    v.scrollIntoView({ behavior:'smooth', block:'center' });
+    try { var p = v.play(); if(p && p.catch) p.catch(function(){}); } catch(e){}
+  }
+
+  // 给左右分支卡片标记 branch 属性（点击后自动滚到详情）
+  document.getElementById('branchCaiji').setAttribute('data-branch','1');
+  document.getElementById('branchBaobiao').setAttribute('data-branch','1');
+
+  renderLayers();
+  renderAgents();
+  renderPipeline();
+  window.__APP_READY = true;
+})();
+</script>
+</body>
+</html>

@@ -17,6 +17,7 @@
 - **本机优先与隐私隔离**：默认使用本地 Ollama 模型；`config/`、`workspace-*/`、`reference/`、`archive/`、`_scratch/` 等敏感或运行时目录被 gitignore 排除。
 - **CI 守护**：`.github/workflows/ci.yml` 在 `windows-latest` 上运行闸门回归与无运行时自检。
 - **运行时守护与自动备份校验（Windows 本机可选）**：`install-scheduled-tasks.ps1` 一键幂等安装/修复 `OpenClaw Gateway`（自动纠正回官方 `~\.openclaw\gateway.vbs`）与 `FDE Watchdog`（5 分钟巡检，`IgnoreNew` + 10 分钟超时上限 + 互斥锁 + 双探测防误杀，统一走无 Ctrl+C 的 `/F` 进程树清理避免 `终止批处理操作吗(Y/N)?` 僵尸壳）、`FDE Backup`（镜像 + `quick(200)` 抽样校验 + 互斥锁）与每日 `04:40` `FDE Backup Verify`（全量 SHA256）。`scripts/launchers/*.vbs` 全部 `Run(..., 0, True)` 等待真实退出码，杜绝 `False` 假完成导致的多实例并发。
+- **演示与讲解套件（0.7.0）**：根目录 `演示一键启动.cmd`（中文菜单，免敲命令）、`项目架构展示.html`（离线可视化讲解页：5 层架构、9 员工工位、带退回回边与真实产物的流水线画布，可跑 `node scripts/build-showcase.cjs` 从真实产物和账本重建）、`项目介绍与演示指南.md`（面向外行的架构/分工/联调/演示剧本讲解）。
 
 ## 工作流
 
@@ -111,6 +112,9 @@ pwsh -File .\scripts\verify-acceptance.ps1
 | `pwsh -File .\scripts\build-publish-package.ps1 -TaskDir <taskDir>` | 构建发布包与 manifest |
 | `pwsh -File .\scripts\rate-run.ps1 -Action list` | 查看/写入评分与备忘 |
 | `pwsh -File .\scripts\build-dashboard.ps1` | 刷新看板 |
+| `.\演示一键启动.cmd` | 打开中文一键演示菜单（讲解页/离线看板/秒级出片/体检/验收） |
+| `pwsh -File .\scripts\demo-showcase.ps1 -Action MediaDemo -Narrate` | 非交互跑现场秒级带旁白出片（05 封面 + 06 旁白视频 + 07 发布 ZIP，不写账本） |
+| `node .\scripts\build-showcase.cjs` | 从真实产物、账本和 `check-artifact.ps1` 实跑结果重建根目录 `项目架构展示.html` |
 | `pwsh -File .\scripts\selftest.ps1 -SkipRuntime` | 无运行时静态自检（CI 同款） |
 | `pwsh -File .\scripts\tests\test-gates.ps1` | 运行 12 个闸门回归 fixture |
 | `pwsh -File .\scripts\install-scheduled-tasks.ps1 -DryRun` | 预览/一键幂等重建与修复计划任务和启动器（去掉 `-DryRun` 实际执行） |
